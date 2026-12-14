@@ -10,6 +10,26 @@ import { NodeApiError, NodeConnectionType } from "n8n-workflow";
 type PdfResource = "document";
 type PdfOperation = "unlock" | "protect" | "repair";
 
+/** HTTP status of a failed request, whichever shape the n8n helper threw. */
+function httpStatusOf(error: unknown): number {
+  const e = error as {
+    httpCode?: string | number;
+    statusCode?: string | number;
+    status?: string | number;
+    response?: { status?: string | number; statusCode?: string | number };
+    cause?: { status?: string | number; response?: { status?: string | number } };
+  };
+  const raw =
+    e?.httpCode ??
+    e?.statusCode ??
+    e?.status ??
+    e?.response?.status ??
+    e?.response?.statusCode ??
+    e?.cause?.status ??
+    e?.cause?.response?.status;
+  return Number(raw) || 0;
+}
+
 export class QuickPdf implements INodeType {
   description: INodeTypeDescription = {
     displayName: "Quick PDF Tools",
@@ -21,7 +41,7 @@ export class QuickPdf implements INodeType {
     group: ["transform"],
     version: [1],
     subtitle: '={{$parameter["operation"]}}',
-    description: "Server-side PDF unlock, protect, and repair (Quick PDF Tools API v1)",
+    description: "Unlock, password-protect and repair PDFs. Works on n8n Cloud, no qpdf needed.",
     defaults: { name: "Quick PDF" },
     usableAsTool: true,
     inputs: [NodeConnectionType.Main],
@@ -197,6 +217,14 @@ export class QuickPdf implements INodeType {
         if (this.continueOnFail()) {
           returnData.push({ json: { error: (error as Error).message }, pairedItem: { item: i } });
           continue;
+        }
+        if (httpStatusOf(error) === 429) {
+          throw new NodeApiError(this.getNode(), error as JsonObject, {
+            message: "Quick PDF Tools request limit reached",
+            description:
+              "This API key has used its hourly or daily request allowance. Wait for the window to reset, or move to a higher tier at https://quickpdftools.net/plans/",
+            httpCode: "429",
+          });
         }
         throw new NodeApiError(this.getNode(), error as JsonObject);
       }
