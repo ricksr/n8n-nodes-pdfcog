@@ -5,7 +5,7 @@ class QuickPdfApi {
     constructor() {
         this.name = "quickPdfApi";
         this.displayName = "Quick PDF Tools API";
-        this.documentationUrl = "https://quickpdftools.net/developers/";
+        this.documentationUrl = "https://quickpdftools.net/developers/n8n/?utm_source=n8n&utm_medium=node&utm_campaign=credential";
         this.icon = {
             light: "file:quickpdf.svg",
             dark: "file:quickpdf.svg",
@@ -19,7 +19,7 @@ class QuickPdfApi {
                 typeOptions: { password: true },
                 default: "",
                 required: true,
-                description: 'Bearer key starting with qpdf_live_ (from quickpdftools.net/developers)',
+                description: 'Key starting with qpdf_live_. Create one at <a href="https://quickpdftools.net/developers/?utm_source=n8n&utm_medium=node&utm_campaign=credential#keys" target="_blank">quickpdftools.net/developers</a>.',
             },
             {
                 displayName: "API Base URL",

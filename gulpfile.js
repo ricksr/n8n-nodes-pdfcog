@@ -1,11 +1,13 @@
 const { src, dest, parallel } = require("gulp");
 
 function copyNodeIcons() {
-  return src("nodes/**/*.{png,svg}").pipe(dest("dist/nodes"));
+  return src("nodes/**/*.{png,svg,json}").pipe(dest("dist/nodes"));
 }
 
 function copyCredentialIcons() {
   return src("credentials/**/*.{png,svg}").pipe(dest("dist/credentials"));
 }
 
-exports["build:icons"] = parallel(copyNodeIcons, copyCredentialIcons);
+const assets = parallel(copyNodeIcons, copyCredentialIcons);
+exports["build:assets"] = assets;
+exports["build:icons"] = assets;

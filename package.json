@@ -1,12 +1,21 @@
 {
   "name": "n8n-nodes-quickpdf",
   "version": "0.1.5",
-  "description": "Unlock, protect, and repair PDFs via Quick PDF Tools API v1 (n8n Cloud friendly — no qpdf on host)",
+  "description": "Verified n8n community node: unlock, password-protect and repair PDFs with the Quick PDF Tools API. Works on n8n Cloud, no qpdf on the host.",
   "keywords": [
     "n8n-community-node-package",
     "n8n",
     "pdf",
     "unlock",
+    "unlock-pdf",
+    "decrypt-pdf",
+    "pdf-password",
+    "protect-pdf",
+    "encrypt-pdf",
+    "repair-pdf",
+    "qpdf",
+    "ocr",
+    "automation",
     "quickpdftools"
   ],
   "license": "MIT",
@@ -25,7 +34,7 @@
   },
   "main": "index.js",
   "scripts": {
-    "build": "tsc && gulp build:icons",
+    "build": "tsc && gulp build:assets",
     "dev": "tsc --watch",
     "prepublishOnly": "npm run build",
     "validate": "node scripts/validate-build.mjs",

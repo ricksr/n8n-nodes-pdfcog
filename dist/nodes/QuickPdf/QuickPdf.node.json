@@ -1,0 +1,35 @@
+{
+  "node": "n8n-nodes-quickpdf.quickPdf",
+  "nodeVersion": "1.0",
+  "codexVersion": "1.0",
+  "categories": [
+    "Utility",
+    "Data & Storage"
+  ],
+  "alias": [
+    "pdf",
+    "unlock pdf",
+    "decrypt pdf",
+    "remove pdf password",
+    "password protected pdf",
+    "protect pdf",
+    "encrypt pdf",
+    "lock pdf",
+    "repair pdf",
+    "fix pdf",
+    "qpdf",
+    "ocr"
+  ],
+  "resources": {
+    "primaryDocumentation": [
+      {
+        "url": "https://quickpdftools.net/developers/n8n/"
+      }
+    ],
+    "credentialDocumentation": [
+      {
+        "url": "https://quickpdftools.net/developers/n8n/#install"
+      }
+    ]
+  }
+}
