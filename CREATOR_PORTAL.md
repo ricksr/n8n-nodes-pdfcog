@@ -15,7 +15,7 @@ The portal expects the standard **Resource + Operation** pattern (and `required:
 Verified nodes must have **no `dependencies`** on npm (only `peerDependencies`: `n8n-workflow`). **0.1.3 and older** incorrectly listed `@n8n/scan-community-package` — that triggers this error.
 
 1. Confirm clean latest: `npm view n8n-nodes-quickpdf dependencies` → should be `undefined` or empty (use **≥ 0.1.4**).
-2. Pre-check: `npx @n8n/scan-community-package@beta n8n-nodes-quickpdf@0.1.5` (or current `latest`).
+2. Pre-check: `npx @n8n/scan-community-package@beta n8n-nodes-quickpdf@0.1.6` (or current `latest`).
 3. In Creator Portal, resubmit the npm URL and ensure the review picks **latest** after staged publish approval.
 
 Unverified install via Settings → Community nodes still works without verification.
