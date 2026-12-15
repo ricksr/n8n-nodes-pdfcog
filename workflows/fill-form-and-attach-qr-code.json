@@ -1,0 +1,242 @@
+{
+  "name": "Quick PDF Tools: fill a form from data and stamp a QR code on it",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "When clicking ‘Test workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "applicationId",
+              "value": "APP-2026-0042",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "name",
+              "value": "Jane Doe",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "agree",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "a4",
+              "name": "department",
+              "value": "Engineering",
+              "type": "string"
+            },
+            {
+              "id": "a5",
+              "name": "plan",
+              "value": "Priority",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "applicant-data",
+      "name": "Applicant data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Sample values. Replace with a form submission, a CRM record or a sheet row."
+    },
+    {
+      "parameters": {
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/form.pdf",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "fetch-form",
+      "name": "Fetch form",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "A sample form with the fields Applicant name, Agree to terms, Department and Plan. Run Get Form Fields on your own form to see its field names."
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "fillForm",
+        "binaryPropertyName": "data",
+        "formValuesSource": "json",
+        "formValuesJson": "={{ JSON.stringify({\n  \"Applicant name\": $('Applicant data').item.json.name,\n  \"Agree to terms\": $('Applicant data').item.json.agree,\n  \"Department\": $('Applicant data').item.json.department,\n  \"Plan\": $('Applicant data').item.json.plan\n}) }}",
+        "flatten": true,
+        "outputBinaryPropertyName": "data"
+      },
+      "id": "quickpdf-fill-form",
+      "name": "Fill Form",
+      "type": "n8n-nodes-quickpdf.quickPdf",
+      "typeVersion": 1,
+      "position": [
+        720,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Values from the data node; checkboxes take true or false. Flattened, so the result can no longer be edited.",
+      "credentials": {
+        "quickPdfApi": {
+          "id": "REPLACE_ME",
+          "name": "Quick PDF Tools API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "makeBarcode",
+        "barcodeText": "={{ 'https://example.com/applications/' + $('Applicant data').item.json.applicationId }}",
+        "barcodeType": "qrcode",
+        "barcodeFormat": "png",
+        "barcodeOptions": {
+          "scale": 4,
+          "errorCorrection": "Q",
+          "fileName": "={{ $('Applicant data').item.json.applicationId }}-qr"
+        },
+        "outputBinaryPropertyName": "qr"
+      },
+      "id": "quickpdf-qr",
+      "name": "Make Barcode",
+      "type": "n8n-nodes-quickpdf.quickPdf",
+      "typeVersion": 1,
+      "position": [
+        960,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "A QR code linking to the application, in the binary field qr. The filled form stays in data.",
+      "credentials": {
+        "quickPdfApi": {
+          "id": "REPLACE_ME",
+          "name": "Quick PDF Tools API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "watermark",
+        "binaryPropertyName": "data",
+        "watermarkSource": "image",
+        "watermarkImageProperty": "qr",
+        "watermarkOptions": {
+          "position": "bottom-right",
+          "opacity": 1,
+          "rotation": 0,
+          "scale": 0.15
+        },
+        "outputBinaryPropertyName": "data"
+      },
+      "id": "quickpdf-stamp-qr",
+      "name": "Stamp QR Code",
+      "type": "n8n-nodes-quickpdf.quickPdf",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Puts the QR code on the form, bottom right. Send data by email, or keep the PNG in qr as an attachment too.",
+      "credentials": {
+        "quickPdfApi": {
+          "id": "REPLACE_ME",
+          "name": "Quick PDF Tools API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When clicking ‘Test workflow’": {
+      "main": [
+        [
+          {
+            "node": "Applicant data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Applicant data": {
+      "main": [
+        [
+          {
+            "node": "Fetch form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch form": {
+      "main": [
+        [
+          {
+            "node": "Fill Form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fill Form": {
+      "main": [
+        [
+          {
+            "node": "Make Barcode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make Barcode": {
+      "main": [
+        [
+          {
+            "node": "Stamp QR Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

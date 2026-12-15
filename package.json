@@ -1,7 +1,7 @@
 {
   "name": "n8n-nodes-quickpdf",
-  "version": "0.3.0",
-  "description": "Verified n8n community node for PDFs: convert HTML, web pages, Markdown, Office files and images to PDF, compress, OCR, merge, split, rotate, extract pages and text, unlock, protect and repair. Works on n8n Cloud, nothing to install on the host.",
+  "version": "0.4.0",
+  "description": "Verified n8n community node for PDFs: convert HTML, web pages, Markdown, Office files and images to PDF, add watermarks and page numbers, fill PDF forms, make and read barcodes and QR codes, compress, OCR, merge, split, rotate, extract pages and text, unlock, protect and repair. Works on n8n Cloud, nothing to install on the host.",
   "keywords": [
     "n8n-community-node-package",
     "n8n",
@@ -37,6 +37,14 @@
     "repair-pdf",
     "qpdf",
     "ocr",
+    "watermark-pdf",
+    "pdf-page-numbers",
+    "fill-pdf-form",
+    "pdf-form",
+    "barcode",
+    "qr-code",
+    "barcode-reader",
+    "qr-code-reader",
     "automation",
     "workflow",
     "quickpdftools"
