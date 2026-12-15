@@ -247,7 +247,7 @@ class QuickPdf {
                             name: "Merge",
                             value: "merge",
                             description: "Join 2 to 20 PDFs into one",
-                            action: "Merge PDFs into one",
+                            action: "Merge several PDF files into one",
                         },
                         {
                             name: "Protect",
@@ -293,6 +293,7 @@ class QuickPdf {
                     displayName: "Take PDFs From",
                     name: "mergeSource",
                     type: "options",
+                    required: true,
                     noDataExpression: true,
                     displayOptions: {
                         show: {
@@ -325,8 +326,8 @@ class QuickPdf {
                             resource: ["document"],
                         },
                     },
-                    hint: "For Merge with several fields on each item, list the fields in merge order, separated by commas. A pattern such as attachment_* takes every PDF attachment.",
-                    description: "Name of the binary field that holds the input PDF",
+                    hint: "For Merge with several fields: list them in merge order, or use a pattern such as attachment_*",
+                    description: "Name of the binary field that holds the input PDF. For Merge with several fields on each item, list the fields in merge order, separated by commas. A pattern such as attachment_* takes every PDF attachment of the item.",
                 },
                 {
                     displayName: "Password",
@@ -390,6 +391,7 @@ class QuickPdf {
                     displayName: "Angle",
                     name: "angle",
                     type: "options",
+                    required: true,
                     displayOptions: {
                         show: {
                             resource: ["document"],
@@ -408,6 +410,7 @@ class QuickPdf {
                     displayName: "Text Format",
                     name: "textFormat",
                     type: "options",
+                    required: true,
                     displayOptions: {
                         show: {
                             resource: ["document"],
@@ -433,6 +436,7 @@ class QuickPdf {
                     displayName: "Keep Layout",
                     name: "keepLayout",
                     type: "boolean",
+                    required: true,
                     default: false,
                     displayOptions: {
                         show: {
@@ -446,6 +450,7 @@ class QuickPdf {
                     displayName: "Image Format",
                     name: "imageFormat",
                     type: "options",
+                    required: true,
                     displayOptions: {
                         show: {
                             resource: ["document"],
@@ -463,6 +468,7 @@ class QuickPdf {
                     displayName: "Resolution (DPI)",
                     name: "dpi",
                     type: "number",
+                    required: true,
                     typeOptions: { minValue: 30, maxValue: 200 },
                     default: 100,
                     displayOptions: {
@@ -477,6 +483,7 @@ class QuickPdf {
                     displayName: "Return Files As",
                     name: "filesOutput",
                     type: "options",
+                    required: true,
                     noDataExpression: true,
                     displayOptions: {
                         show: {
@@ -502,6 +509,7 @@ class QuickPdf {
                     displayName: "Output Binary Property",
                     name: "outputBinaryPropertyName",
                     type: "string",
+                    required: true,
                     default: "data",
                     displayOptions: {
                         show: {
@@ -599,24 +607,25 @@ class QuickPdf {
             return { body, contentType, fileName: dispositionFileName((_b = response.headers) === null || _b === void 0 ? void 0 : _b["content-disposition"]) };
         };
         /** Turn an API result into the output item for the given source file name. */
-        const buildItem = async (operation, resource, result, source, inputFileName, outputField, extra = {}, separateFiles = false) => {
+        const buildItem = async (operation, resource, result, source, inputFileName, outputField, pairedItem, extra = {}, separateFiles = false) => {
             var _a;
             const spec = OPERATIONS[operation];
             const meta = { resource, operation, apiBase, bytes: result.body.length, ...extra };
             if (spec.result === "info") {
                 const info = JSON.parse(result.body.toString("utf8"));
-                return [{ json: { ...source.json, info, quickPdf: meta }, binary: source.binary }];
+                return [{ json: { ...source.json, info, quickPdf: meta }, binary: source.binary, pairedItem }];
             }
             if (spec.result === "text") {
                 if (result.contentType.includes("application/json")) {
                     const parsed = JSON.parse(result.body.toString("utf8"));
-                    return [{ json: { ...source.json, ...parsed, quickPdf: meta }, binary: source.binary }];
+                    return [{ json: { ...source.json, ...parsed, quickPdf: meta }, binary: source.binary, pairedItem }];
                 }
                 const text = result.body.toString("utf8");
                 return [
                     {
                         json: { ...source.json, text, textFound: /\S/.test(text), quickPdf: meta },
                         binary: source.binary,
+                        pairedItem,
                     },
                 ];
             }
@@ -650,6 +659,7 @@ class QuickPdf {
                                 ...(source.binary || {}),
                                 [outputField]: await this.helpers.prepareBinaryData(file.data, partName, partType),
                             },
+                            pairedItem,
                         });
                     }
                     return separate;
@@ -680,6 +690,7 @@ class QuickPdf {
                         ...(source.binary || {}),
                         [outputField]: await this.helpers.prepareBinaryData(result.body, fileName, mimeType),
                     },
+                    pairedItem,
                 },
             ];
         };
@@ -715,8 +726,9 @@ class QuickPdf {
                 for (const file of files)
                     appendFile(form, file);
                 const result = await callApi("merge", form, 0);
-                const [merged] = await buildItem("merge", resource, result, { json: {}, binary: undefined }, "merged.pdf", outputField, { files: files.length });
-                returnData.push({ ...merged, pairedItem: items.map((_, index) => ({ item: index })) });
+                const allItems = items.map((_, index) => ({ item: index }));
+                const merged = await buildItem("merge", resource, result, { json: {}, pairedItem: allItems }, "merged.pdf", outputField, allItems, { files: files.length });
+                returnData.push(...merged);
             }
             catch (error) {
                 if (!this.continueOnFail())
@@ -824,9 +836,8 @@ class QuickPdf {
                 const result = await callApi(operation, form, i);
                 const separateFiles = (operation === "split" || operation === "renderImage") &&
                     this.getNodeParameter("filesOutput", i, "zip") === "items";
-                const built = await buildItem(operation, resource, result, items[i], inputFileName, outputBinaryPropertyName, extra, separateFiles);
-                for (const item of built)
-                    returnData.push({ ...item, pairedItem: { item: i } });
+                const built = await buildItem(operation, resource, result, items[i], inputFileName, outputBinaryPropertyName, { item: i }, extra, separateFiles);
+                returnData.push(...built);
             }
             catch (error) {
                 if (this.continueOnFail()) {

@@ -22,6 +22,10 @@ Found by running 0.2.0 through about 150 edge cases and the README recipes in a 
 - A Binary Property with a stray space, an empty Output Binary Property, an API Base URL ending in `/` or `/api/v1`, and an API key pasted with a space or line break no longer fail.
 - Angle and Resolution (DPI) set by an expression are checked in the node, with a message that names the parameter.
 
+### Verification
+
+- 0.2.0 failed the scan n8n runs before it verifies a release (items created without `pairedItem`, one action label), so n8n would not have offered it. 0.2.1 passes, and the scan now runs in CI.
+
 ### Docs
 
 - Two README recipes did not work as written (attachments through Split Out, ZIP through Compression into separate items). Both are replaced with steps that were run in n8n.

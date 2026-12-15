@@ -56,7 +56,8 @@
     "n8n:local": "node scripts/n8n-local.mjs",
     "n8n:bootstrap": "node scripts/n8n-docker-bootstrap.mjs",
     "n8n:seed": "node scripts/n8n-seed-credential.mjs",
-    "test:operations": "node scripts/test-operations.mjs"
+    "test:operations": "node scripts/test-operations.mjs",
+    "scan": "npx --yes @n8n/scan-community-package ."
   },
   "files": [
     "dist"

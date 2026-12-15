@@ -296,7 +296,7 @@ export class QuickPdf implements INodeType {
             name: "Merge",
             value: "merge",
             description: "Join 2 to 20 PDFs into one",
-            action: "Merge PDFs into one",
+            action: "Merge several PDF files into one",
           },
           {
             name: "Protect",
@@ -342,6 +342,7 @@ export class QuickPdf implements INodeType {
         displayName: "Take PDFs From",
         name: "mergeSource",
         type: "options",
+        required: true,
         noDataExpression: true,
         displayOptions: {
           show: {
@@ -374,8 +375,9 @@ export class QuickPdf implements INodeType {
             resource: ["document"],
           },
         },
-        hint: "For Merge with several fields on each item, list the fields in merge order, separated by commas. A pattern such as attachment_* takes every PDF attachment.",
-        description: "Name of the binary field that holds the input PDF",
+        hint: "For Merge with several fields: list them in merge order, or use a pattern such as attachment_*",
+        description:
+          "Name of the binary field that holds the input PDF. For Merge with several fields on each item, list the fields in merge order, separated by commas. A pattern such as attachment_* takes every PDF attachment of the item.",
       },
       {
         displayName: "Password",
@@ -440,6 +442,7 @@ export class QuickPdf implements INodeType {
         displayName: "Angle",
         name: "angle",
         type: "options",
+        required: true,
         displayOptions: {
           show: {
             resource: ["document"],
@@ -458,6 +461,7 @@ export class QuickPdf implements INodeType {
         displayName: "Text Format",
         name: "textFormat",
         type: "options",
+        required: true,
         displayOptions: {
           show: {
             resource: ["document"],
@@ -483,6 +487,7 @@ export class QuickPdf implements INodeType {
         displayName: "Keep Layout",
         name: "keepLayout",
         type: "boolean",
+        required: true,
         default: false,
         displayOptions: {
           show: {
@@ -496,6 +501,7 @@ export class QuickPdf implements INodeType {
         displayName: "Image Format",
         name: "imageFormat",
         type: "options",
+        required: true,
         displayOptions: {
           show: {
             resource: ["document"],
@@ -513,6 +519,7 @@ export class QuickPdf implements INodeType {
         displayName: "Resolution (DPI)",
         name: "dpi",
         type: "number",
+        required: true,
         typeOptions: { minValue: 30, maxValue: 200 },
         default: 100,
         displayOptions: {
@@ -527,6 +534,7 @@ export class QuickPdf implements INodeType {
         displayName: "Return Files As",
         name: "filesOutput",
         type: "options",
+        required: true,
         noDataExpression: true,
         displayOptions: {
           show: {
@@ -552,6 +560,7 @@ export class QuickPdf implements INodeType {
         displayName: "Output Binary Property",
         name: "outputBinaryPropertyName",
         type: "string",
+        required: true,
         default: "data",
         displayOptions: {
           show: {
@@ -660,6 +669,7 @@ export class QuickPdf implements INodeType {
       source: INodeExecutionData,
       inputFileName: string | undefined,
       outputField: string,
+      pairedItem: INodeExecutionData["pairedItem"],
       extra: IDataObject = {},
       separateFiles = false,
     ): Promise<INodeExecutionData[]> => {
@@ -668,19 +678,20 @@ export class QuickPdf implements INodeType {
 
       if (spec.result === "info") {
         const info = JSON.parse(result.body.toString("utf8")) as IDataObject;
-        return [{ json: { ...source.json, info, quickPdf: meta }, binary: source.binary }];
+        return [{ json: { ...source.json, info, quickPdf: meta }, binary: source.binary, pairedItem }];
       }
 
       if (spec.result === "text") {
         if (result.contentType.includes("application/json")) {
           const parsed = JSON.parse(result.body.toString("utf8")) as IDataObject;
-          return [{ json: { ...source.json, ...parsed, quickPdf: meta }, binary: source.binary }];
+          return [{ json: { ...source.json, ...parsed, quickPdf: meta }, binary: source.binary, pairedItem }];
         }
         const text = result.body.toString("utf8");
         return [
           {
             json: { ...source.json, text, textFound: /\S/.test(text), quickPdf: meta },
             binary: source.binary,
+            pairedItem,
           },
         ];
       }
@@ -715,6 +726,7 @@ export class QuickPdf implements INodeType {
                 ...(source.binary || {}),
                 [outputField]: await this.helpers.prepareBinaryData(file.data, partName, partType),
               },
+              pairedItem,
             });
           }
           return separate;
@@ -745,6 +757,7 @@ export class QuickPdf implements INodeType {
             ...(source.binary || {}),
             [outputField]: await this.helpers.prepareBinaryData(result.body, fileName, mimeType),
           },
+          pairedItem,
         },
       ];
     };
@@ -782,16 +795,18 @@ export class QuickPdf implements INodeType {
         const form = new FormData();
         for (const file of files) appendFile(form, file);
         const result = await callApi("merge", form, 0);
-        const [merged] = await buildItem(
+        const allItems = items.map((_, index) => ({ item: index }));
+        const merged = await buildItem(
           "merge",
           resource,
           result,
-          { json: {}, binary: undefined },
+          { json: {}, pairedItem: allItems },
           "merged.pdf",
           outputField,
+          allItems,
           { files: files.length },
         );
-        returnData.push({ ...merged, pairedItem: items.map((_, index) => ({ item: index })) });
+        returnData.push(...merged);
       } catch (error) {
         if (!this.continueOnFail()) rethrow(error);
         returnData.push({
@@ -909,10 +924,11 @@ export class QuickPdf implements INodeType {
           items[i],
           inputFileName,
           outputBinaryPropertyName,
+          { item: i },
           extra,
           separateFiles,
         );
-        for (const item of built) returnData.push({ ...item, pairedItem: { item: i } });
+        returnData.push(...built);
       } catch (error) {
         if (this.continueOnFail()) {
           // Keep the item's data and file, so an error branch can still work with them.
