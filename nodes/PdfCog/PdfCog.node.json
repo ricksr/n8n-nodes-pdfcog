@@ -1,5 +1,5 @@
 {
-  "node": "n8n-nodes-quickpdf.quickPdf",
+  "node": "n8n-nodes-quickpdf.pdfCog",
   "nodeVersion": "1.0",
   "codexVersion": "1.0",
   "categories": [
@@ -83,12 +83,12 @@
   "resources": {
     "primaryDocumentation": [
       {
-        "url": "https://quickpdftools.net/developers/n8n/"
+        "url": "https://pdfcog.com/integrations/n8n/"
       }
     ],
     "credentialDocumentation": [
       {
-        "url": "https://quickpdftools.net/developers/n8n/#install"
+        "url": "https://pdfcog.com/integrations/n8n/#install"
       }
     ]
   }

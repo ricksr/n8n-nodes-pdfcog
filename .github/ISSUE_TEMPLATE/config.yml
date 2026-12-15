@@ -1,10 +1,10 @@
 blank_issues_enabled: false
 contact_links:
   - name: Account, billing or API question
-    url: https://quickpdftools.net/contact.html
-    about: Questions about your Quick PDF Tools account, a plan or the API itself.
+    url: https://pdfcog.com/contact/
+    about: Questions about your PDFCog account, a plan or the API itself.
   - name: Guide and example workflows
-    url: https://quickpdftools.net/developers/n8n/
+    url: https://pdfcog.com/integrations/n8n/
     about: Install steps, credential setup and workflows you can import.
   - name: Security problem
     url: https://github.com/ricksr/n8n-nodes-quickpdf/security/policy

@@ -1,5 +1,5 @@
 {
-  "name": "Quick PDF Tools — Demo for Creator Portal",
+  "name": "PDFCog — Demo for Creator Portal",
   "nodes": [
     {
       "parameters": {},
@@ -11,7 +11,7 @@
     },
     {
       "parameters": {
-        "url": "https://quickpdftools.net/developers/oss/fixtures/locked.pdf",
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/locked.pdf",
         "options": {
           "response": {
             "response": {
@@ -37,15 +37,15 @@
         "password": "secret123",
         "outputBinaryPropertyName": "data"
       },
-      "id": "quickpdf-unlock",
-      "name": "Quick PDF Tools",
-      "type": "n8n-nodes-quickpdf.quickPdf",
+      "id": "pdfcog-unlock",
+      "name": "PDFCog",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [520, 300],
       "credentials": {
-        "quickPdfApi": {
+        "pdfCogApi": {
           "id": "REPLACE_ME",
-          "name": "Quick PDF Tools API"
+          "name": "PDFCog API"
         }
       }
     }
@@ -55,7 +55,7 @@
       "main": [[{ "node": "Fetch test PDF", "type": "main", "index": 0 }]]
     },
     "Fetch test PDF": {
-      "main": [[{ "node": "Quick PDF Tools", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "PDFCog", "type": "main", "index": 0 }]]
     }
   },
   "meta": {

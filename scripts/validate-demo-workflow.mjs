@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Structural checks for the importable workflows in workflows/: every Quick PDF Tools node uses an
+ * Structural checks for the importable workflows in workflows/: every PDFCog node uses an
  * operation and parameters the built node really has, so an example cannot drift from the code.
  * demo-verification.json is the one n8n reviewers run, so its exact shape is pinned.
  */
@@ -11,11 +11,13 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
-const NODE_TYPE = "n8n-nodes-quickpdf.quickPdf";
+const NODE_TYPE = "n8n-nodes-quickpdf.pdfCog";
 
-const { QuickPdf } = require(path.join(root, "dist/nodes/QuickPdf/QuickPdf.node.js"));
-const { properties } = new QuickPdf().description;
-const operations = new Set(properties.find((property) => property.name === "operation").options.map((option) => option.value));
+const { PdfCog } = require(path.join(root, "dist/nodes/PdfCog/PdfCog.node.js"));
+const { properties } = new PdfCog().description;
+const operations = new Set(
+  properties.filter((property) => property.name === "operation").flatMap((property) => property.options.map((option) => option.value)),
+);
 const parameterNames = new Set(properties.map((property) => property.name));
 
 const problems = [];
@@ -25,7 +27,7 @@ const files = fs.readdirSync(workflowDir).filter((name) => name.endsWith(".json"
 for (const file of files) {
   const workflow = JSON.parse(fs.readFileSync(path.join(workflowDir, file), "utf8"));
   const pdfNodes = workflow.nodes.filter((node) => node.type === NODE_TYPE);
-  if (!pdfNodes.length) problems.push(`${file}: no Quick PDF Tools node`);
+  if (!pdfNodes.length) problems.push(`${file}: no PDFCog node`);
   const names = new Set(workflow.nodes.map((node) => node.name));
   for (const [from, outputs] of Object.entries(workflow.connections || {})) {
     if (!names.has(from)) problems.push(`${file}: connection from unknown node "${from}"`);
@@ -39,7 +41,7 @@ for (const file of files) {
     for (const name of Object.keys(params)) {
       if (!parameterNames.has(name)) problems.push(`${file}: "${node.name}" sets unknown parameter "${name}"`);
     }
-    if (!node.credentials?.quickPdfApi) problems.push(`${file}: "${node.name}" has no quickPdfApi credential slot`);
+    if (!node.credentials?.pdfCogApi) problems.push(`${file}: "${node.name}" has no pdfCogApi credential slot`);
   }
   if (workflow.nodes.length - 1 !== Object.keys(workflow.connections || {}).length) {
     problems.push(`${file}: expected the nodes to be chained one after another`);

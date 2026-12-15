@@ -9,15 +9,15 @@ Record **2–3 minutes**, **English** audio (optional but helps), **1080p** scre
 **Cloud-style path:**
 
 1. Install on your n8n instance: **Settings → Community nodes → Install** → `n8n-nodes-quickpdf` (latest on npm).
-2. Create credential **Quick PDF Tools API**:
-   - API Key: `qpdf_live_…` (blur in the video)
-   - API Base URL: `https://api.quickpdftools.net`
+2. Create credential **PDFCog API**:
+   - API Key: `pdfcog_live_…` (blur in the video)
+   - API Base URL: `https://api.pdfcog.com`
    - Click **Test** — should succeed (it checks the key).
 3. Import workflow from this repo: [`workflows/demo-verification.json`](../workflows/demo-verification.json)  
    Or download from GitHub: `https://github.com/ricksr/n8n-nodes-quickpdf/blob/main/workflows/demo-verification.json`
-4. On the **Quick PDF Tools** node, attach the credential.
+4. On the **PDFCog** node, attach the credential.
 
-**Test run (off-camera):** Execute once. **Fetch test PDF** → **Quick PDF Tools** should go green; output item has binary `data` (unlocked PDF).
+**Test run (off-camera):** Execute once. **Fetch test PDF** → **PDFCog** should go green; output item has binary `data` (unlocked PDF).
 
 ## Shot list (~2:30)
 
@@ -25,9 +25,9 @@ Record **2–3 minutes**, **English** audio (optional but helps), **1080p** scre
 |---|----------|-----------|----------------|
 | 1 | 20s | [npm `n8n-nodes-quickpdf`](https://www.npmjs.com/package/n8n-nodes-quickpdf) — version, MIT, repo link | “This is the published community package.” |
 | 2 | 25s | n8n **Community nodes** install of `n8n-nodes-quickpdf`, refresh node panel | “Installing from npm on n8n Cloud / self-hosted.” |
-| 3 | 25s | Credentials → **Quick PDF Tools API** → fill fields → **Test** (blur API key while typing) | “The credential test checks the key against the usage endpoint.” |
+| 3 | 25s | Credentials → **PDFCog API** → fill fields → **Test** (blur API key while typing) | “The credential test checks the key against the usage endpoint.” |
 | 4 | 15s | Open imported **Demo for Creator Portal** workflow — show 3 nodes | “Fixture PDF, then the community node.” |
-| 5 | 40s | Open **Quick PDF Tools** — Resource **Document**, Operation **Unlock**, password `secret123` | “Unlock with a known password from the test file.” |
+| 5 | 40s | Open **PDFCog** — Resource **Document**, Operation **Unlock**, password `secret123` | “Unlock with a known password from the test file.” |
 | 6 | 35s | **Execute workflow** → expand success → show **Binary** tab on output (`data`, ~size, `locked-unlocked.pdf` or similar) | “Unlocked PDF returned as binary for downstream OCR.” |
 
 You do **not** need to demo Protect/Repair for the first review; Unlock on the public fixture is enough.
@@ -48,10 +48,10 @@ You do **not** need to demo Protect/Repair for the first review; Unlock on the p
 
 - npm: https://www.npmjs.com/package/n8n-nodes-quickpdf  
 - GitHub: https://github.com/ricksr/n8n-nodes-quickpdf  
-- Docs: https://quickpdftools.net/developers/n8n/  
-- Test PDF: https://quickpdftools.net/developers/oss/fixtures/locked.pdf (password `secret123`)
+- Docs: https://pdfcog.com/integrations/n8n/  
+- Test PDF: https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/locked.pdf (password `secret123`)
 
 ## Optional polish
 
 - Show **Protect** on the unlocked output in a second run (same recording) if you have time under 3 minutes.
-- End on the [n8n hub page](https://quickpdftools.net/developers/n8n/).
+- End on the [n8n hub page](https://pdfcog.com/integrations/n8n/).

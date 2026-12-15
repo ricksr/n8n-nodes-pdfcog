@@ -1,16 +1,16 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.QuickPdfApi = void 0;
-class QuickPdfApi {
+exports.PdfCogApi = void 0;
+class PdfCogApi {
     constructor() {
-        this.name = "quickPdfApi";
-        this.displayName = "Quick PDF Tools API";
-        this.documentationUrl = "https://quickpdftools.net/developers/n8n/?utm_source=n8n&utm_medium=node&utm_campaign=credential";
+        this.name = "pdfCogApi";
+        this.displayName = "PDFCog API";
+        this.documentationUrl = "https://pdfcog.com/integrations/n8n/?utm_source=n8n&utm_medium=node&utm_campaign=credential";
         this.icon = {
-            light: "file:quickpdf.svg",
-            dark: "file:quickpdf.svg",
+            light: "file:pdfcog.svg",
+            dark: "file:pdfcog.svg",
         };
-        this.supportedNodes = ["n8n-nodes-quickpdf.quickPdf"];
+        this.supportedNodes = ["n8n-nodes-quickpdf.pdfCog"];
         this.properties = [
             {
                 displayName: "API Key",
@@ -19,15 +19,15 @@ class QuickPdfApi {
                 typeOptions: { password: true },
                 default: "",
                 required: true,
-                description: 'Key starting with qpdf_live_. Create one at <a href="https://quickpdftools.net/developers/?utm_source=n8n&utm_medium=node&utm_campaign=credential#keys" target="_blank">quickpdftools.net/developers</a>.',
+                description: 'Key starting with pdfcog_live_. Create one at <a href="https://pdfcog.com/dashboard/?utm_source=n8n&utm_medium=node&utm_campaign=credential#keys" target="_blank">pdfcogtools.net/developers</a>.',
             },
             {
                 displayName: "API Base URL",
                 name: "apiBase",
                 type: "string",
-                default: "https://api.quickpdftools.net",
+                default: "https://api.pdfcog.com",
                 required: true,
-                description: "Leave as is unless Quick PDF Tools support gave you a different address",
+                description: "Leave as is unless PDFCog support gave you a different address",
             },
         ];
         this.authenticate = {
@@ -49,4 +49,4 @@ class QuickPdfApi {
         };
     }
 }
-exports.QuickPdfApi = QuickPdfApi;
+exports.PdfCogApi = PdfCogApi;

@@ -63,8 +63,8 @@ npx @n8n/scan-community-package n8n-nodes-quickpdf
 | npm package | `n8n-nodes-quickpdf` |
 | npm URL | https://www.npmjs.com/package/n8n-nodes-quickpdf |
 | GitHub | https://github.com/ricksr/n8n-nodes-quickpdf |
-| Short description | Unlock, protect, and repair PDFs on n8n Cloud via Quick PDF Tools API (no qpdf on host). |
-| Long description | Built for password-protected bank/statements → OCR pipelines. Operations: unlock (known password), protect, repair. 15 MiB max; files deleted after processing. Docs: https://quickpdftools.net/developers/n8n/ |
+| Short description | Unlock, protect, and repair PDFs on n8n Cloud via PDFCog API (no qpdf on host). |
+| Long description | Built for password-protected bank/statements → OCR pipelines. Operations: unlock (known password), protect, repair. 15 MiB max; files deleted after processing. Docs: https://pdfcog.com/integrations/n8n/ |
 | License | MIT |
 | Category | Productivity / Documents |
 

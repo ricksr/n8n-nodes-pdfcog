@@ -1,0 +1,103 @@
+{
+  "name": "PDFCog: invoice PDF from a saved template with a download link",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "When clicking ‘Test workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "template",
+        "operation": "saveTemplate",
+        "templateName": "Invoice (n8n example)",
+        "templateHtml": "<!doctype html><html><head><style>body{font-family:Helvetica,Arial,sans-serif;color:#1c1c1c}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6pt 0;border-bottom:1px solid #ddd}.r{text-align:right}</style></head><body><h1>Invoice {{number}}</h1><p>Billed to {{customer}}</p><table><tr><th>Item</th><th class=\"r\">Amount</th></tr>{{#each items}}<tr><td>{{name}}</td><td class=\"r\">{{price}}</td></tr>{{/each}}</table></body></html>",
+        "templateExtras": {
+          "defaults": "{\"pageSize\": \"a4\", \"margin\": \"15mm\"}"
+        }
+      },
+      "id": "save",
+      "name": "Save template (run once)",
+      "type": "n8n-nodes-quickpdf.pdfCog",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "credentials": {
+        "pdfCogApi": {
+          "id": "REPLACE_ME",
+          "name": "PDFCog API"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "Run this once, then copy the template ID from the output into the next node, or keep the node to save a fresh copy each run."
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "convertTemplate",
+        "templateSource": "saved",
+        "templateId": "={{ $json.template.id }}",
+        "templateData": "={{ { number: '1042', customer: 'Northwind Traders', items: [ { name: 'Consulting, March', price: '318.50' } ] } }}",
+        "renderOptions": {
+          "returnLink": true,
+          "linkExpiresIn": 900
+        }
+      },
+      "id": "fill",
+      "name": "Convert Template to PDF",
+      "type": "n8n-nodes-quickpdf.pdfCog",
+      "typeVersion": 1,
+      "position": [
+        480,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "The item gets json.link.url, a temporary download address, instead of the file.",
+      "credentials": {
+        "pdfCogApi": {
+          "id": "REPLACE_ME",
+          "name": "PDFCog API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When clicking ‘Test workflow’": {
+      "main": [
+        [
+          {
+            "node": "Save template (run once)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save template (run once)": {
+      "main": [
+        [
+          {
+            "node": "Convert Template to PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "pdfcog-example"
+  }
+}

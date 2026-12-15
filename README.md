@@ -1,22 +1,23 @@
-# Quick PDF Tools for n8n
+# PDFCog for n8n
 
 [![npm version](https://img.shields.io/npm/v/n8n-nodes-quickpdf.svg)](https://www.npmjs.com/package/n8n-nodes-quickpdf)
 [![npm downloads](https://img.shields.io/npm/dm/n8n-nodes-quickpdf.svg)](https://www.npmjs.com/package/n8n-nodes-quickpdf)
 [![n8n verified community node](https://img.shields.io/badge/n8n-verified%20community%20node-ea4b71.svg)](https://docs.n8n.io/integrations/community-nodes/installation/verified-install/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-**Twenty-four PDF operations in one n8n node: make PDFs from HTML, web pages, Markdown, Office files and images; watermark them, number their pages and fill their forms; make and read barcodes and QR codes; compress and OCR; merge, split, rotate, extract or delete pages, read text, render pages to images, unlock, protect and repair.**
+**Twenty-five PDF operations in one n8n node, plus saved templates: make PDFs from HTML, templates with your data, web pages, Markdown, Office files and images; watermark them, number their pages and fill their forms; make and read barcodes and QR codes; compress and OCR; merge, split, rotate, extract or delete pages, read text, render pages to images, unlock, protect and repair.**
 
-A verified community node that works on n8n Cloud and self-hosted n8n. The PDF work runs on the [Quick PDF Tools API](https://quickpdftools.net/developers/), so there is nothing to install on your n8n host: no headless browser, no LibreOffice, no Tesseract, no `qpdf`, no custom Docker image.
+A verified community node that works on n8n Cloud and self-hosted n8n. The PDF work runs on the [PDFCog API](https://pdfcog.com/dashboard/), so there is nothing to install on your n8n host: no headless browser, no LibreOffice, no Tesseract, no `qpdf`, no custom Docker image.
 
 - Works in a plain workflow and as a tool for n8n's AI Agent node.
 - Takes binary data from any node (email, Google Drive, S3, HTTP Request, webhook) and returns binary data or JSON.
-- Makes PDFs from text too: HTML, Markdown or a web address, with paper size, margins, header and footer.
+- Makes PDFs from text too: HTML, an HTML template filled with your data (Handlebars), Markdown or a web address, with paper size, margins, header and footer.
+- Returns the file, or a temporary download link, or calls your webhook with a signed event when a long job finishes.
 - Makes barcodes and QR codes from text, with no input file at all.
 - Safe to retry: every request carries an idempotency key, so Retry On Fail never runs or charges the same request twice.
 - Uploaded files are processed in a temporary directory and deleted after the response.
 
-Guide and ready-made workflows: **https://quickpdftools.net/developers/n8n/**
+Guide and ready-made workflows: **https://pdfcog.com/integrations/n8n/**
 
 ## Contents
 
@@ -38,6 +39,7 @@ Make a PDF:
 | Operation | What it does | Typical use |
 |-----------|--------------|-------------|
 | **Convert HTML to PDF** | Prints HTML with a real browser engine: your CSS, web fonts and JavaScript run | Invoices, reports, certificates and letters from a template |
+| **Convert Template to PDF** | Fills an HTML template (Handlebars: `{{customer}}`, `{{#each items}}`, number, currency and date helpers) with a JSON object and prints it. Write the template in the node or save it once and use its ID | Invoices, certificates and receipts from CRM or order data, with one template for every workflow |
 | **Convert URL to PDF** | Prints a public web page | Archive an order page, a dashboard or an article |
 | **Convert Markdown to PDF** | Turns Markdown (tables, task lists, code blocks) into a styled PDF | Meeting notes, AI-written summaries, changelogs |
 | **Convert Office File to PDF** | Converts Word, Excel and PowerPoint files | Send a quote written in Word as a PDF |
@@ -62,6 +64,8 @@ Change a PDF:
 | **Protect** | Adds a password with AES-256 encryption | Before emailing generated invoices, reports or contracts |
 | **Repair** | Rebuilds a damaged PDF structure where it can be recovered | When a later node fails on a broken file |
 
+Saved templates (resource **Template**): **Save**, **List**, **Get**, **Update** and **Delete** keep your HTML templates on PDFCog, so many workflows can use one by its ID (`tpl_…`) in Convert Template to PDF. A template is checked when it is saved and can carry sample data and default page options.
+
 Read a PDF:
 
 | Operation | What it does | Typical use |
@@ -74,30 +78,33 @@ Read a PDF:
 
 ## Install
 
-**n8n Cloud and self-hosted:** open the nodes panel, search for **Quick PDF Tools** and choose Install.
+**n8n Cloud and self-hosted:** open the nodes panel, search for **PDFCog** and choose Install.
 
 **Self-hosted, by package name:** Settings → Community nodes → Install → `n8n-nodes-quickpdf`.
 
-Already installed? Update under Settings → Community nodes to get the six operations added in 0.4.0. Workflows built with earlier versions keep working without changes.
+Already installed? Update under Settings → Community nodes to get 0.5.0. **0.5.0 is a clean break:** the node is now PDFCog and talks to `api.pdfcog.com`, so workflows built with 0.4.0 or earlier need the node added again, and a new PDFCog API credential with a `pdfcog_live_` key. The old Quick PDF Tools API keys do not work with it.
 
 ## Set up
 
-1. [Create an API key](https://quickpdftools.net/developers/#keys) after signing in. Keys start with `qpdf_live_`.
-2. In n8n, add a **Quick PDF Tools API** credential and paste the key. The credential's Test button checks it.
+1. [Create an API key](https://pdfcog.com/dashboard/) after signing in. Keys start with `pdfcog_live_`.
+2. In n8n, add a **PDFCog API** credential and paste the key. The credential's Test button checks it.
 3. Place the node after any step that outputs a file as binary data, or anywhere for the HTML, URL and Markdown operations, pick an operation and run it.
 
 ### Parameters
 
 | Parameter | Used by | Meaning |
 |-----------|---------|---------|
-| Operation | all | One of the twenty-four operations above |
+| Resource, Operation | all | Document (the twenty-five operations above) or Template (save, list, get, update, delete) |
 | Binary Property | operations that take a file | Field that holds the input file (default `data`). For Merge and Convert Image to PDF with several fields: a list such as `data,data2`, or a pattern such as `attachment_*` for every PDF (or image) attachment |
 | Take PDFs From | Merge | **All Incoming Items** merges one PDF per item into a single output item. **Several Fields on Each Item** merges the binary fields you list, per item |
 | Take Images From | Convert Image to PDF | **Fields on Each Item** (default) makes one PDF per item from the fields you list. **All Incoming Items** puts one image per item into a single PDF |
+| Template Source, Template, Template ID, Data (JSON), Missing Values | Convert Template to PDF | **Write Here** or **Saved Template**; the Handlebars HTML or the saved ID; the values as a JSON object (an expression can give an object); and what to do with a placeholder that has no value: stop with its name and line (default) or print nothing |
+| Name, Template, Additional Fields, Update Fields | Template resource | Name and HTML of a saved template; optional sample data and default page options (for example `{"pageSize": "a4", "missing": "empty"}`) |
+| Return a Download Link, Link Lifetime, Callback URL | Additional Options of every operation that returns a file | See [Download links and callbacks](#download-links-and-callbacks) |
 | HTML, Markdown, URL | the three text conversions | What to print. Map it from an earlier node with an expression, for example an HTML template filled by an Edit Fields or Code node |
-| Paper Size, Orientation, Margin, Print Background | HTML, URL, Markdown | A3, A4, A5, Legal or Letter; portrait or landscape; margin as in CSS, such as `10mm` or `0.5in 1in` |
-| Additional Options | HTML, URL, Markdown | Header and footer HTML (the classes `pageNumber`, `totalPages`, `date`, `title` and `url` are filled in), print or screen styles, scale, and extra time to wait before printing |
-| Output File Name | HTML, URL, Markdown | Name of the PDF, for example `invoice-{{ $json.number }}` |
+| Paper Size, Orientation, Margin, Print Background | HTML, Template, URL, Markdown | A3, A4, A5, Legal or Letter; portrait or landscape; margin as in CSS, such as `10mm` or `0.5in 1in` |
+| Additional Options | HTML, Template, URL, Markdown | Header and footer HTML (the classes `pageNumber`, `totalPages`, `date`, `title` and `url` are filled in), print or screen styles, scale, and extra time to wait before printing |
+| Output File Name | HTML, Template, URL, Markdown | Name of the PDF, for example `invoice-{{ $json.number }}` |
 | Page Size, Margin (Points) | Convert Image to PDF | Fit to Image (default), A4 or Letter, and an optional white margin |
 | Compression Level | Compress | **Balanced** (default) keeps scans and photos sharp on screen and in print. **Strong** is for the smallest file. **Light** repacks the file and changes no image |
 | Greyscale | Compress | Stores colour images in grey, which makes scans smaller still |
@@ -125,14 +132,14 @@ Already installed? Update under Settings → Community nodes to get the six oper
 
 ## What each operation returns
 
-Every output item keeps the JSON of the incoming item and adds a `quickPdf` object with the operation, the result's file name, type and size.
+Every output item keeps the JSON of the incoming item and adds a `pdfCog` object with the operation, the result's file name, type and size.
 
 | Operation | Result |
 |-----------|--------|
 | Convert HTML, URL or Markdown to PDF | One PDF with the name you set in Output File Name (default `document.pdf`). Up to 100 pages |
 | Convert Office File to PDF | One PDF named after the input, for example `quote.docx` gives `quote.pdf` |
 | Convert Image to PDF | One PDF named after the first image, or `images.pdf` when all incoming items are joined |
-| Compress | One PDF, `<name>-compressed.pdf`, never larger than the input. `json.quickPdf` also has `originalBytes` and `savedPercent` |
+| Compress | One PDF, `<name>-compressed.pdf`, never larger than the input. `json.pdfCog` also has `originalBytes` and `savedPercent` |
 | OCR | One PDF, `<name>-ocr.pdf`, that looks the same and has selectable text. Up to 20 pages, English |
 | Merge | One PDF, `merged.pdf` |
 | Split | A ZIP with one PDF per page or range, `<name>-split.zip`. With One Item per File: one item per part, for example `report-part-001-p1-2.pdf`. Up to 100 parts per request |
@@ -149,7 +156,7 @@ Every output item keeps the JSON of the incoming item and adds a `quickPdf` obje
 
 With Split Into Items, a form without fields or a file without barcodes gives no items. Leave it off to branch on `{{ $json.count }}` instead.
 
-To loop over the parts of a Split or the pages of Render to Image, set **Return Files As** to One Item per File. Every item carries its position in `json.quickPdf.index` and the total in `json.quickPdf.count`.
+To loop over the parts of a Split or the pages of Render to Image, set **Return Files As** to One Item per File. Every item carries its position in `json.pdfCog.index` and the total in `json.pdfCog.count`.
 
 Scanned PDFs have no text layer, so Extract Text returns `textFound: false` for them. Run them through the OCR operation first.
 
@@ -159,50 +166,51 @@ Page lists are forgiving: `1-3,7`, `1 - 3, 7` and one number per line all mean t
 
 ## Recipes
 
-**Invoice PDF from a template.** Edit Fields or Code node that builds the HTML with `{{ $json.customer }}` and the line items → Quick PDF Tools, Convert HTML to PDF, Output File Name `invoice-{{ $json.number }}` → Gmail, send with the attachment. One PDF per incoming item.
+**Invoice PDF from a template.** Edit Fields or Code node that builds the HTML with `{{ $json.customer }}` and the line items → PDFCog, Convert HTML to PDF, Output File Name `invoice-{{ $json.number }}` → Gmail, send with the attachment. One PDF per incoming item.
 
-**Shrink a scan before emailing it.** Google Drive download → Quick PDF Tools, Compress → If `{{ $json.quickPdf.bytes < 10000000 }}` → Gmail. Use Strong, or turn on Greyscale, when Balanced is not small enough.
+**Shrink a scan before emailing it.** Google Drive download → PDFCog, Compress → If `{{ $json.pdfCog.bytes < 10000000 }}` → Gmail. Use Strong, or turn on Greyscale, when Balanced is not small enough.
 
-**Read a scanned document with AI.** Quick PDF Tools, OCR → Quick PDF Tools, Extract Text → your AI node with `{{ $json.text }}`.
+**Read a scanned document with AI.** PDFCog, OCR → PDFCog, Extract Text → your AI node with `{{ $json.text }}`.
 
-**Photos of receipts into one PDF.** Telegram or WhatsApp trigger that gives one photo per item → Quick PDF Tools, Convert Image to PDF, Take Images From All Incoming Items → one item with `images.pdf`.
+**Photos of receipts into one PDF.** Telegram or WhatsApp trigger that gives one photo per item → PDFCog, Convert Image to PDF, Take Images From All Incoming Items → one item with `images.pdf`.
 
-**Word to PDF before sending.** OneDrive or Google Drive download of a `.docx` → Quick PDF Tools, Convert Office File to PDF → Quick PDF Tools, Protect → send.
+**Word to PDF before sending.** OneDrive or Google Drive download of a `.docx` → PDFCog, Convert Office File to PDF → PDFCog, Protect → send.
 
-**AI summary as a PDF.** AI node that writes Markdown → Quick PDF Tools, Convert Markdown to PDF with `{{ $json.output }}` → store or send.
+**AI summary as a PDF.** AI node that writes Markdown → PDFCog, Convert Markdown to PDF with `{{ $json.output }}` → store or send.
 
-**Merge email attachments into one PDF.** Gmail Trigger (download attachments) → Quick PDF Tools, Merge, Several Fields on Each Item, Binary Property `attachment_*` → send or store `merged.pdf`. Attachments that are not PDFs are left out.
+**Merge email attachments into one PDF.** Gmail Trigger (download attachments) → PDFCog, Merge, Several Fields on Each Item, Binary Property `attachment_*` → send or store `merged.pdf`. Attachments that are not PDFs are left out.
 
-**Merge files from several items.** Any nodes that give one PDF per item → Quick PDF Tools, Merge, All Incoming Items → one item with `merged.pdf`.
+**Merge files from several items.** Any nodes that give one PDF per item → PDFCog, Merge, All Incoming Items → one item with `merged.pdf`.
 
-**Read a locked bank statement with AI.** Google Drive download → Quick PDF Tools, Unlock → Quick PDF Tools, Extract Text → your AI node with `{{ $json.text }}`.
+**Read a locked bank statement with AI.** Google Drive download → PDFCog, Unlock → PDFCog, Extract Text → your AI node with `{{ $json.text }}`.
 
-**Route documents by size or state.** Quick PDF Tools, Get Info → If `{{ $json.info.encrypted }}` or `{{ $json.info.pages > 10 }}` → different branches.
+**Route documents by size or state.** PDFCog, Get Info → If `{{ $json.info.encrypted }}` or `{{ $json.info.pages > 10 }}` → different branches.
 
-**Preview image for a chat message.** Quick PDF Tools, Render to Image, Pages `1`, JPG → Slack or Telegram with the image attached.
+**Preview image for a chat message.** PDFCog, Render to Image, Pages `1`, JPG → Slack or Telegram with the image attached.
 
-**Split a scanned batch.** Quick PDF Tools, Split, Page Ranges `1-2,3-4,5-6`, Return Files As One Item per File → one item per document, ready for a loop or an upload node.
+**Split a scanned batch.** PDFCog, Split, Page Ranges `1-2,3-4,5-6`, Return Files As One Item per File → one item per document, ready for a loop or an upload node.
 
-**Stamp and number a contract.** Merge the contract and its annexes → Quick PDF Tools, Add Watermark, Text `CONFIDENTIAL` → Quick PDF Tools, Add Page Numbers, Format `Page {n} of {total}` → send for signature.
+**Stamp and number a contract.** Merge the contract and its annexes → PDFCog, Add Watermark, Text `CONFIDENTIAL` → PDFCog, Add Page Numbers, Format `Page {n} of {total}` → send for signature.
 
-**Fill a form from a CRM record.** Quick PDF Tools, Get Form Fields once, to see the field names → Quick PDF Tools, Fill Form, Values From JSON with `{{ { "Applicant name": $json.name, "Agree to terms": $json.consent } }}`, Flatten on → send or store.
+**Fill a form from a CRM record.** PDFCog, Get Form Fields once, to see the field names → PDFCog, Fill Form, Values From JSON with `{{ { "Applicant name": $json.name, "Agree to terms": $json.consent } }}`, Flatten on → send or store.
 
-**QR code on a document.** Quick PDF Tools, Make Barcode with Output Binary Property `qr` → Quick PDF Tools, Add Watermark, Image, Image Binary Property `qr`, Position Bottom Right, Opacity 1, Rotation 0.
+**QR code on a document.** PDFCog, Make Barcode with Output Binary Property `qr` → PDFCog, Add Watermark, Image, Image Binary Property `qr`, Position Bottom Right, Opacity 1, Rotation 0.
 
-**Match scans by their barcode.** Email attachment → Quick PDF Tools, Read Barcodes, Split Into Items → look up `{{ $json.text }}` in your database.
+**Match scans by their barcode.** Email attachment → PDFCog, Read Barcodes, Split Into Items → look up `{{ $json.text }}` in your database.
 
-**Unlock only what is locked.** Quick PDF Tools, Get Info → If `{{ $json.info.encrypted }}` → Quick PDF Tools, Unlock on the true branch → both branches continue to the same next node.
+**Unlock only what is locked.** PDFCog, Get Info → If `{{ $json.info.encrypted }}` → PDFCog, Unlock on the true branch → both branches continue to the same next node.
 
 Importable examples:
 
 - [Invoice PDF from an HTML template](./workflows/html-invoice-to-pdf.json): sample invoice fields, Convert HTML to PDF with a page-number footer, then Protect.
+- [Invoice from a saved template, with a download link](./workflows/invoice-from-saved-template.json): Save Template once, then Convert Template to PDF by ID with the data from an expression, returning a temporary link.
 - [Page count, first page and its text](./workflows/extract-first-page-text.json): Get Info, Extract Pages and Extract Text on a public sample file.
 - [Stamp and number a contract](./workflows/stamp-and-number-a-contract.json): CONFIDENTIAL watermark, then Page n of total on a public sample file.
 - [Fill a form and stamp a QR code on it](./workflows/fill-form-and-attach-qr-code.json): applicant data into a sample form with Fill Form (flattened), Make Barcode for a QR code, and Add Watermark with that image.
 - [Quick test](./workflows/demo-verification.json): checks the install, the credential and one Unlock.
-- [Unlock before OCR](https://quickpdftools.net/developers/oss/workflows/unlock-before-ocr-quickpdf-node.json): Google Drive download, password rule, Unlock, then your OCR or AI step.
+- [Unlock before OCR](https://pdfcog.com/dashboard/oss/workflows/unlock-before-ocr-pdfcog-node.json): Google Drive download, password rule, Unlock, then your OCR or AI step.
 
-Import with Workflows → Import from File. Sample files: [`five-pages.pdf`](https://quickpdftools.net/developers/oss/fixtures/five-pages.pdf) and [`locked.pdf`](https://quickpdftools.net/developers/oss/fixtures/locked.pdf), a synthetic file with the password `secret123`.
+Import with Workflows → Import from File. Sample files: [`five-pages.pdf`](https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/five-pages.pdf) and [`locked.pdf`](https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/locked.pdf), a synthetic file with the password `secret123`.
 
 ## Errors
 
@@ -223,9 +231,16 @@ A locked PDF tells you to run Unlock first, and a damaged one to try Repair. A m
 
 To keep a workflow running when one file fails, set **On Error** to Continue in the node settings. The failed item keeps its data and its file and gets an `error` field, so an error branch can still work with it.
 
+## Download links and callbacks
+
+Under **Additional Options** of every operation that returns a file:
+
+- **Return a Download Link** puts a temporary address in `json.link` (`url`, `expiresAt`, `name`, `contentType`, `bytes`) instead of the file, so large results go to the next service without passing through n8n. The item has no new binary data. **Link Lifetime (Seconds)** is 60 to 3600 (default 900). Links count against the plan's link storage until they expire or you `DELETE` them.
+- **Callback URL** (jobs only: conversions, OCR, compress, watermark, page numbers, fill form, read barcodes) answers at once with `json.job` and does not wait. When the job finishes PDFCog POSTs a signed `job.completed` (with the result link) or `job.failed` event to your https address, signed as the [Standard Webhooks](https://www.standardwebhooks.com/) spec says with your account's `whsec_` secret. Receive it with a Webhook node.
+
 ## Retries and idempotency
 
-Every request the node sends carries an `Idempotency-Key` header. The service answers a repeat of a request it has already handled (same key, same content) with the first outcome: for the conversions and the other operations that run as jobs, the same job and file, with no new job and no new charge; for the operations that answer at once, the same answer, the first three repeats free. A request that failed is not remembered, so a retry after a real error runs normally. Items answered from an earlier attempt have `json.quickPdf.replayed: true`.
+Every request the node sends carries an `Idempotency-Key` header. The service answers a repeat of a request it has already handled (same key, same content) with the first outcome: for the conversions and the other operations that run as jobs, the same job and file, with no new job and no new charge; for the operations that answer at once, the same answer, the first three repeats free. A request that failed is not remembered, so a retry after a real error runs normally. Items answered from an earlier attempt have `json.pdfCog.replayed: true`.
 
 The node makes the key from the workflow, the execution, the node's name, the item, the operation and a fingerprint of the whole request (the file and every option). So:
 
@@ -244,7 +259,7 @@ Limits apply per account, across all of its API keys. Each run of the node on on
 | Automation | 120 | 3,000 | 15 MiB | 3 |
 | Pipeline | 300 | 15,000 | 25 MiB | 10 |
 
-The Included tier comes with every account. A new account also gets 200 extra requests during its first 14 days, so there is room to build and test a workflow before choosing a tier. Every operation counts as one request, whatever the size of the file. "Conversions at a time" covers the HTML, URL, Markdown and Office conversions, Compress, OCR, Add Watermark, Add Page Numbers, Fill Form and Read Barcodes; one node works through its items one after another, so it stays within that by itself. Prices are on the [plans page](https://quickpdftools.net/plans/).
+The Included tier comes with every account. A new account also gets 200 extra requests during its first 14 days, so there is room to build and test a workflow before choosing a tier. Every operation counts as one request, whatever the size of the file. "Conversions at a time" covers the HTML, URL, Markdown and Office conversions, Compress, OCR, Add Watermark, Add Page Numbers, Fill Form and Read Barcodes; one node works through its items one after another, so it stays within that by itself. Prices are on the [plans page](https://pdfcog.com/pricing/).
 
 ## Privacy
 
@@ -260,12 +275,12 @@ npm run build
 npm run validate
 ```
 
-`npm run test:operations` runs all twenty-four operations of the built node against an API you point it at, and `npm run test:jobs` checks what the node sends for each operation, how it waits for a job, and its idempotency keys, with no API needed. See [docs/local-testing.md](./docs/local-testing.md) for that and for a local n8n in Docker, [CONTRIBUTING.md](./CONTRIBUTING.md) for how to propose a change, and [docs/releasing.md](./docs/releasing.md) for how a release reaches npm. Changes per version are in the [changelog](./CHANGELOG.md).
+`npm run test:local` starts a real local PDFCog API from a checkout of the [pdfcog repo](https://github.com/ricksr/pdfcog) (see `scripts/local-api.mjs`) and runs `npm run test:operations`, which runs every operation of the built node against an API you point it at, and `npm run test:jobs` checks what the node sends for each operation, how it waits for a job, and its idempotency keys, with no API needed. See [docs/local-testing.md](./docs/local-testing.md) for that and for a local n8n in Docker, [CONTRIBUTING.md](./CONTRIBUTING.md) for how to propose a change, and [docs/releasing.md](./docs/releasing.md) for how a release reaches npm. Changes per version are in the [changelog](./CHANGELOG.md).
 
 ## Support
 
 - Bugs and requests for this node: [GitHub issues](https://github.com/ricksr/n8n-nodes-quickpdf/issues)
-- Account, billing and API questions: [quickpdftools.net/contact.html](https://quickpdftools.net/contact.html)
+- Account, billing and API questions: [pdfcog.com/contact/](https://pdfcog.com/contact/)
 - Security reports: see [SECURITY.md](./SECURITY.md)
 
 ## License

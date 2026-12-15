@@ -38,6 +38,13 @@ const FORM_FIELDS = {
   count: 3,
   xfa: false,
 };
+const LINK = {
+  url: "https://api.pdfcog.com/api/v1/files/tok_abc",
+  expiresAt: "2030-01-01T00:00:00.000Z",
+  name: "document.pdf",
+  contentType: "application/pdf",
+  bytes: 1234,
+};
 const BARCODES = {
   barcodes: [
     { page: 1, type: "qrcode", text: "INV-1042", position: { x: 10, y: 10, width: 50, height: 50 } },
@@ -95,6 +102,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { "content-type": types[format], "content-disposition": `attachment; filename="barcode.${format}"`, ...replay });
         return res.end(format === "svg" ? svg : format === "pdf" ? pdf : png);
       }
+      if (plan.directLink) return json(res, 200, LINK, replay);
       if (plan.direct) {
         res.writeHead(200, { "content-type": "application/pdf", "x-original-size": String(pdf.length * 4), ...replay });
         return res.end(pdf);
@@ -106,7 +114,8 @@ const server = http.createServer((req, res) => {
       if (plan.fail && plan.polls >= 2) {
         return json(res, 200, { ...job, status: "failed", error: "The page could not be loaded: https://example.invalid/", code: "url_unreachable" });
       }
-      return json(res, 200, { ...job, status: plan.polls >= 2 ? "ready" : "processing", percent: 50 });
+      const ready = plan.polls >= 2;
+      return json(res, 200, { ...job, status: ready ? "ready" : "processing", percent: 50, ...(ready && plan.jobLink ? { result: LINK } : {}) });
     }
     if (req.url === job.resultUrl) {
       // A job's result is a file, or JSON for read-barcodes.
@@ -119,7 +128,7 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const apiBase = `http://127.0.0.1:${server.address().port}`;
-const { run, requests } = createRunner({ apiBase, apiKey: "qpdf_live_test" });
+const { run, requests } = createRunner({ apiBase, apiKey: "pdfcog_live_test" });
 
 let failures = 0;
 async function check(name, fn) {
@@ -177,8 +186,8 @@ for (const code of ["server_busy", "too_many_jobs"]) {
     const [item] = await run({ operation: "compress" }, [{ json: {}, binary: { data: binaryOf(makePdf(2), "big.pdf") } }]);
     assert.equal(seen.filter((line) => line.startsWith("POST")).length, 2);
     assert.equal(item.binary.data.fileName, "big-compressed.pdf");
-    assert.equal(item.json.quickPdf.originalBytes, pdf.length * 4);
-    assert.equal(item.json.quickPdf.savedPercent, 75);
+    assert.equal(item.json.pdfCog.originalBytes, pdf.length * 4);
+    assert.equal(item.json.pdfCog.savedPercent, 75);
   });
 }
 
@@ -222,7 +231,7 @@ await check("Add Watermark sends the text and its options, and names the result"
   assert.equal(parts.image, undefined);
   assert.equal(parts.file.fileName, "contract.pdf");
   assert.equal(item.binary.data.fileName, "contract-watermarked.pdf");
-  assert.equal(item.json.quickPdf.watermark, "text");
+  assert.equal(item.json.pdfCog.watermark, "text");
   assert.equal(item.json.id, 7);
 });
 
@@ -297,7 +306,7 @@ await check("Get Form Fields gives one item with the list, keeping the item's JS
   assert.equal(item.json.count, 3);
   assert.equal(item.json.fields[1].name, "Agree to terms");
   assert.equal(item.json.id, 7);
-  assert.equal(item.json.quickPdf.operation, "getFormFields");
+  assert.equal(item.json.pdfCog.operation, "getFormFields");
   assert.ok(item.binary.data);
   assert.deepEqual(item.pairedItem, { item: 0 });
 });
@@ -307,8 +316,8 @@ await check("Get Form Fields can split into one item per field, all paired with 
   assert.equal(out.length, 6);
   assert.deepEqual(out.slice(0, 3).map((item) => item.json.name), ["Applicant name", "Agree to terms", "Plan"]);
   assert.deepEqual(out.map((item) => item.pairedItem.item), [0, 0, 0, 1, 1, 1]);
-  assert.deepEqual(out[2].json.quickPdf.index, 3);
-  assert.deepEqual(out[2].json.quickPdf.count, 3);
+  assert.deepEqual(out[2].json.pdfCog.index, 3);
+  assert.deepEqual(out[2].json.pdfCog.count, 3);
   assert.equal(out[3].binary.data.fileName, "b.pdf", "each field item carries the form it came from");
   plan.formFields = { fields: [], count: 0, xfa: false };
   assert.deepEqual(await run({ operation: "getFormFields", splitIntoItems: true }, [pdfItem()]), [], "a PDF without fields gives no items");
@@ -331,7 +340,7 @@ await check("Fill Form from the field list sends text as text and checkboxes as 
   assert.equal(parts.flatten, "true");
   assert.equal(parts.strict, "false");
   assert.equal(item.binary.data.fileName, "form-filled.pdf");
-  assert.equal(item.json.quickPdf.fields, 5);
+  assert.equal(item.json.pdfCog.fields, 5);
 });
 
 await check("Fill Form from JSON takes an object or JSON text, and leaves strict and flatten unset by default", async () => {
@@ -437,7 +446,7 @@ await check("Read Barcodes can split into one item per barcode", async () => {
   const out = await run({ operation: "readBarcodes", splitIntoItems: true }, [pdfItem()]);
   assert.equal(out.length, 2);
   assert.deepEqual(out.map((item) => item.json.text), ["INV-1042", "ABC-123"]);
-  assert.deepEqual(out.map((item) => item.json.quickPdf.index), [1, 2]);
+  assert.deepEqual(out.map((item) => item.json.pdfCog.index), [1, 2]);
   assert.deepEqual(out.map((item) => item.pairedItem), [{ item: 0 }, { item: 0 }]);
   plan.barcodes = { barcodes: [], count: 0, pagesScanned: 1, unit: "pt" };
   assert.deepEqual(await run({ operation: "readBarcodes", splitIntoItems: true }, [pdfItem()]), []);
@@ -456,7 +465,7 @@ await check("Read Barcodes on an image leaves out the PDF-only pages and resolut
 const keyPattern = /^n8n-[0-9a-f]{64}$/;
 
 await check("Every POST carries an Idempotency-Key, GETs do not need one", async () => {
-  const runner = createRunner({ apiBase, apiKey: "qpdf_live_test" });
+  const runner = createRunner({ apiBase, apiKey: "pdfcog_live_test" });
   await runner.run({ operation: "watermark", watermarkText: "DRAFT" }, [pdfItem()]);
   const calls = runner.log();
   assert.equal(calls.length, 4);
@@ -581,10 +590,74 @@ await check("An answer replayed from an earlier attempt is marked on the item", 
   plan.replayed = true;
   plan.direct = true;
   const [item] = await run({ operation: "compress" }, [pdfItem()]);
-  assert.equal(item.json.quickPdf.replayed, true);
+  assert.equal(item.json.pdfCog.replayed, true);
   plan.replayed = false;
   const [fresh] = await run({ operation: "compress" }, [pdfItem()]);
-  assert.equal(fresh.json.quickPdf.replayed, undefined);
+  assert.equal(fresh.json.pdfCog.replayed, undefined);
+});
+
+await check("Return a Download Link sends output and expiresIn, and returns the link without a file", async () => {
+  plan.directLink = true;
+  const [item] = await run(
+    { operation: "watermark", watermarkText: "X", watermarkOptions: { returnLink: true, linkExpiresIn: 300 } },
+    [pdfItem()],
+  );
+  const { parts } = posts[0];
+  assert.equal(parts.output, "link");
+  assert.equal(parts.expiresIn, "300");
+  assert.equal(parts.callback, undefined);
+  assert.deepEqual(item.json.link, LINK);
+  assert.equal(item.json.id, 7);
+  assert.equal(item.json.pdfCog.bytes, 1234);
+  assert.equal(item.binary?.data?.fileName, "contract.pdf", "the input file stays, no result file is added");
+  assert.deepEqual(seen, ["POST /api/v1/pdf/watermark"], "no job polling and no file fetch");
+});
+
+await check("A link requested from a job is read from the finished job, and the file is not fetched", async () => {
+  plan.jobLink = true;
+  const [item] = await run({ operation: "ocr", options: { returnLink: true } }, [pdfItem()]);
+  assert.equal(posts[0].parts.output, "link");
+  assert.deepEqual(item.json.link, LINK);
+  assert.ok(!seen.some((line) => line.endsWith("/result")), seen.join(", "));
+});
+
+await check("A Callback URL returns the job at once and does not wait for it", async () => {
+  const [item] = await run(
+    { operation: "ocr", options: { callbackUrl: " https://example.com/hooks/pdf ", linkExpiresIn: 600 } },
+    [pdfItem()],
+  );
+  assert.equal(posts[0].parts.callback, "https://example.com/hooks/pdf");
+  assert.equal(posts[0].parts.expiresIn, "600");
+  assert.equal(posts[0].parts.output, undefined);
+  assert.equal(item.json.job.jobId, "job_1");
+  assert.equal(item.json.pdfCog.jobId, "job_1");
+  assert.equal(item.json.pdfCog.status, "queued");
+  assert.equal(item.binary?.data?.fileName, "contract.pdf", "the input file stays, no result file is added");
+  assert.deepEqual(seen, ["POST /api/v1/pdf/ocr"], "no polling");
+});
+
+await check("Delivery options are not sent by operations that answer with data", async () => {
+  plan.direct = true;
+  await run({ operation: "getInfo", dataOptions: { callbackUrl: "https://example.com/h", returnLink: true } }, [pdfItem()]).catch(() => {});
+  assert.equal(posts[0].parts.callback, undefined);
+  assert.equal(posts[0].parts.output, undefined);
+});
+
+await check("Convert Template sends the template, the data as JSON and the missing-value mode", async () => {
+  plan.direct = true;
+  await run({ operation: "convertTemplate", template: "<p>{{a}}</p>", templateData: { a: 1 }, templateMissing: "empty" }, [{ json: {} }]);
+  const { parts } = posts[0];
+  assert.equal(posts[0].path, "/api/v1/pdf/from-template");
+  assert.equal(parts.template, "<p>{{a}}</p>");
+  assert.equal(parts.data, '{"a":1}');
+  assert.equal(parts.missing, "empty");
+  assert.equal(parts.templateId, undefined);
+  assert.equal(parts.file, undefined, "a template has no input file");
+  plan = { direct: true };
+  posts.length = 0;
+  await run({ operation: "convertTemplate", templateSource: "saved", templateId: "tpl_abc", templateData: "" }, [{ json: {} }]);
+  assert.equal(posts[0].parts.templateId, "tpl_abc");
+  assert.equal(posts[0].parts.template, undefined);
 });
 
 server.close();

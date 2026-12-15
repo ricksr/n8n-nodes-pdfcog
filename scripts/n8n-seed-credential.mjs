@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Seed Quick PDF Tools API credential into local Docker n8n + wire demo workflow.
- * Requires: QPDF_API_KEY or QUICKPDF_API_KEY, running n8n container.
+ * Seed PDFCog API credential into local Docker n8n + wire demo workflow.
+ * Requires: QPDF_API_KEY or PDFCOG_API_KEY, running n8n container.
  */
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -12,10 +12,10 @@ import { fileURLToPath } from "node:url";
 import { encryptCredentialPayload } from "./n8n-encrypt.mjs";
 
 const container = "n8n-nodes-quickpdf-n8n-1";
-const apiKey = (process.env.QPDF_API_KEY || process.env.QUICKPDF_API_KEY || "").trim();
+const apiKey = (process.env.QPDF_API_KEY || process.env.PDFCOG_API_KEY || "").trim();
 
 if (!apiKey) {
-  console.error("n8n:seed — set QPDF_API_KEY (your qpdf_live_… key)");
+  console.error("n8n:seed — set QPDF_API_KEY (your pdfcog_live_… key)");
   process.exit(1);
 }
 
@@ -38,11 +38,11 @@ const dbLocal = path.join(os.tmpdir(), `n8n-seed-${Date.now()}.sqlite`);
 spawnSync("docker", ["cp", `${container}:/home/node/.n8n/database.sqlite`, dbLocal], { stdio: "inherit" });
 
 const credId = crypto.randomUUID();
-const credName = "Quick PDF Tools API";
+const credName = "PDFCog API";
 const encrypted = encryptCredentialPayload(
   {
     apiKey,
-    apiBase: process.env.QPDF_API_BASE || "https://api.quickpdftools.net",
+    apiBase: process.env.QPDF_API_BASE || "https://api.pdfcog.com",
   },
   encryptionKey,
 );
@@ -50,7 +50,7 @@ const encrypted = encryptCredentialPayload(
 const now = new Date().toISOString().replace("T", " ").replace("Z", "");
 const sql = `
 INSERT INTO credentials_entity (id, name, data, type, createdAt, updatedAt)
-VALUES ('${credId}', '${credName}', '${encrypted}', 'quickPdfApi', '${now}', '${now}');
+VALUES ('${credId}', '${credName}', '${encrypted}', 'pdfCogApi', '${now}', '${now}');
 `;
 
 const ins = spawnSync("sqlite3", [dbLocal, sql], { encoding: "utf8" });
@@ -74,8 +74,8 @@ if (tab < 0) {
 const workflowId = line.slice(0, tab);
 const nodes = JSON.parse(line.slice(tab + 1));
 for (const node of nodes) {
-  if (node.type === "n8n-nodes-quickpdf.quickPdf") {
-    node.credentials = { quickPdfApi: { id: credId, name: credName } };
+  if (node.type === "n8n-nodes-quickpdf.pdfCog") {
+    node.credentials = { pdfCogApi: { id: credId, name: credName } };
   }
 }
 const nodesJson = JSON.stringify(nodes).replace(/'/g, "''");

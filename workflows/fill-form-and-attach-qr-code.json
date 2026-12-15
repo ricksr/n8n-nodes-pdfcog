@@ -1,5 +1,5 @@
 {
-  "name": "Quick PDF Tools: fill a form from data and stamp a QR code on it",
+  "name": "PDFCog: fill a form from data and stamp a QR code on it",
   "nodes": [
     {
       "parameters": {},
@@ -94,9 +94,9 @@
         "flatten": true,
         "outputBinaryPropertyName": "data"
       },
-      "id": "quickpdf-fill-form",
+      "id": "pdfcog-fill-form",
       "name": "Fill Form",
-      "type": "n8n-nodes-quickpdf.quickPdf",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [
         720,
@@ -105,9 +105,9 @@
       "notesInFlow": true,
       "notes": "Values from the data node; checkboxes take true or false. Flattened, so the result can no longer be edited.",
       "credentials": {
-        "quickPdfApi": {
+        "pdfCogApi": {
           "id": "REPLACE_ME",
-          "name": "Quick PDF Tools API"
+          "name": "PDFCog API"
         }
       }
     },
@@ -125,9 +125,9 @@
         },
         "outputBinaryPropertyName": "qr"
       },
-      "id": "quickpdf-qr",
+      "id": "pdfcog-qr",
       "name": "Make Barcode",
-      "type": "n8n-nodes-quickpdf.quickPdf",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [
         960,
@@ -136,9 +136,9 @@
       "notesInFlow": true,
       "notes": "A QR code linking to the application, in the binary field qr. The filled form stays in data.",
       "credentials": {
-        "quickPdfApi": {
+        "pdfCogApi": {
           "id": "REPLACE_ME",
-          "name": "Quick PDF Tools API"
+          "name": "PDFCog API"
         }
       }
     },
@@ -157,9 +157,9 @@
         },
         "outputBinaryPropertyName": "data"
       },
-      "id": "quickpdf-stamp-qr",
+      "id": "pdfcog-stamp-qr",
       "name": "Stamp QR Code",
-      "type": "n8n-nodes-quickpdf.quickPdf",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [
         1200,
@@ -168,9 +168,9 @@
       "notesInFlow": true,
       "notes": "Puts the QR code on the form, bottom right. Send data by email, or keep the PNG in qr as an attachment too.",
       "credentials": {
-        "quickPdfApi": {
+        "pdfCogApi": {
           "id": "REPLACE_ME",
-          "name": "Quick PDF Tools API"
+          "name": "PDFCog API"
         }
       }
     }

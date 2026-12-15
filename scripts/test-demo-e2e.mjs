@@ -3,8 +3,8 @@
  * Same path as workflows/demo-verification.json without n8n UI:
  * locked.pdf → POST /api/v1/pdf/unlock → %PDF header.
  *
- * Env: QPDF_API_KEY or QUICKPDF_API_KEY (Bearer qpdf_live_…)
- * Optional: QPDF_API_BASE (default https://api.quickpdftools.net)
+ * Env: QPDF_API_KEY or PDFCOG_API_KEY (Bearer pdfcog_live_…)
+ * Optional: QPDF_API_BASE (default https://api.pdfcog.com)
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -25,13 +25,13 @@ function findLockedPdf() {
   return null;
 }
 
-const apiKey = (process.env.QPDF_API_KEY || process.env.QUICKPDF_API_KEY || "").trim();
-const apiBase = (process.env.QPDF_API_BASE || process.env.QUICKPDF_API_BASE || "https://api.quickpdftools.net")
+const apiKey = (process.env.QPDF_API_KEY || process.env.PDFCOG_API_KEY || "").trim();
+const apiBase = (process.env.QPDF_API_BASE || process.env.PDFCOG_API_BASE || "https://api.pdfcog.com")
   .trim()
   .replace(/\/$/, "");
 
 if (!apiKey) {
-  console.log("test-demo-e2e: SKIP (set QPDF_API_KEY or QUICKPDF_API_KEY to hit live API)");
+  console.log("test-demo-e2e: SKIP (set QPDF_API_KEY or PDFCOG_API_KEY to hit live API)");
   process.exit(0);
 }
 
