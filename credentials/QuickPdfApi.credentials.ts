@@ -31,7 +31,7 @@ export class QuickPdfApi implements ICredentialType {
       type: "string",
       default: "https://api.quickpdftools.net",
       required: true,
-      description: "Override for staging or self-hosted API",
+      description: "Leave as is unless Quick PDF Tools support gave you a different address",
     },
   ];
 
@@ -44,10 +44,11 @@ export class QuickPdfApi implements ICredentialType {
     },
   };
 
+  // The usage endpoint needs a valid key and does not count against the request allowance.
   test: ICredentialTestRequest = {
     request: {
       baseURL: "={{$credentials.apiBase.replace(/\\/$/, '')}}",
-      url: "/api/v1/capabilities",
+      url: "/api/v1/usage",
       method: "GET",
     },
   };

@@ -1,0 +1,39 @@
+# Builds the package and checks it on every pull request and on main.
+# Publishing is a separate workflow (publish.yml) that runs on a version tag.
+
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: ["20", "22"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Build
+        run: npm run build
+
+      - name: Check the build and the demo workflows
+        run: |
+          npm run validate
+          npm run test:demo
+
+      - name: Check that dist/ is committed and up to date
+        run: git diff --exit-code -- dist

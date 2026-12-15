@@ -70,7 +70,7 @@ npx @n8n/scan-community-package n8n-nodes-quickpdf
 
 ## 4. Demo video (required for verification)
 
-**Full script + import workflow:** [DEMO_VIDEO.md](./DEMO_VIDEO.md) and [`workflows/demo-verification.json`](./workflows/demo-verification.json).
+**Full script + import workflow:** [demo-video.md](./demo-video.md) and [`workflows/demo-verification.json`](../workflows/demo-verification.json).
 
 Short version: unlisted **2–3 min** screencast showing npm package → community install → credential **Test** → run demo workflow → green execution + binary `data` on output. Upload link in the portal when asked for manual review.
 

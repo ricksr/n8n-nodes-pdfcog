@@ -4,7 +4,7 @@ Record **2–3 minutes**, **English** audio (optional but helps), **1080p** scre
 
 ## Before you record
 
-**Fastest path:** `npm run n8n:local` → open http://localhost:5678 (node pre-loaded; skip community install if recording from Docker). See [LOCAL_TESTING.md](./LOCAL_TESTING.md).
+**Fastest path:** `npm run n8n:local` → open http://localhost:5678 (node pre-loaded; skip community install if recording from Docker). See [local-testing.md](./local-testing.md).
 
 **Cloud-style path:**
 
@@ -12,8 +12,8 @@ Record **2–3 minutes**, **English** audio (optional but helps), **1080p** scre
 2. Create credential **Quick PDF Tools API**:
    - API Key: `qpdf_live_…` (blur in the video)
    - API Base URL: `https://api.quickpdftools.net`
-   - Click **Test** — should succeed (capabilities check).
-3. Import workflow from this repo: [`workflows/demo-verification.json`](./workflows/demo-verification.json)  
+   - Click **Test** — should succeed (it checks the key).
+3. Import workflow from this repo: [`workflows/demo-verification.json`](../workflows/demo-verification.json)  
    Or download from GitHub: `https://github.com/ricksr/n8n-nodes-quickpdf/blob/main/workflows/demo-verification.json`
 4. On the **Quick PDF Tools** node, attach the credential.
 
@@ -25,7 +25,7 @@ Record **2–3 minutes**, **English** audio (optional but helps), **1080p** scre
 |---|----------|-----------|----------------|
 | 1 | 20s | [npm `n8n-nodes-quickpdf`](https://www.npmjs.com/package/n8n-nodes-quickpdf) — version, MIT, repo link | “This is the published community package.” |
 | 2 | 25s | n8n **Community nodes** install of `n8n-nodes-quickpdf`, refresh node panel | “Installing from npm on n8n Cloud / self-hosted.” |
-| 3 | 25s | Credentials → **Quick PDF Tools API** → fill fields → **Test** (blur API key while typing) | “Credential test hits the public capabilities endpoint.” |
+| 3 | 25s | Credentials → **Quick PDF Tools API** → fill fields → **Test** (blur API key while typing) | “The credential test checks the key against the usage endpoint.” |
 | 4 | 15s | Open imported **Demo for Creator Portal** workflow — show 3 nodes | “Fixture PDF, then the community node.” |
 | 5 | 40s | Open **Quick PDF Tools** — Resource **Document**, Operation **Unlock**, password `secret123` | “Unlock with a known password from the test file.” |
 | 6 | 35s | **Execute workflow** → expand success → show **Binary** tab on output (`data`, ~size, `locked-unlocked.pdf` or similar) | “Unlocked PDF returned as binary for downstream OCR.” |

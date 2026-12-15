@@ -1,0 +1,119 @@
+{
+  "name": "Quick PDF Tools: page count, first page and its text",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "When clicking ‘Test workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://quickpdftools.net/developers/oss/fixtures/five-pages.pdf",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "fetch-sample-pdf",
+      "name": "Fetch sample PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 300],
+      "notesInFlow": true,
+      "notes": "Public five-page sample. Replace with Gmail, Google Drive, S3 or a webhook."
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "getInfo",
+        "binaryPropertyName": "data"
+      },
+      "id": "quickpdf-info",
+      "name": "Get Info",
+      "type": "n8n-nodes-quickpdf.quickPdf",
+      "typeVersion": 1,
+      "position": [480, 300],
+      "notesInFlow": true,
+      "notes": "Adds json.info (pages, encrypted, pageSizes). The file passes through.",
+      "credentials": {
+        "quickPdfApi": {
+          "id": "REPLACE_ME",
+          "name": "Quick PDF Tools API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "extractPages",
+        "binaryPropertyName": "data",
+        "pages": "1",
+        "outputBinaryPropertyName": "data"
+      },
+      "id": "quickpdf-extract-pages",
+      "name": "Extract Pages",
+      "type": "n8n-nodes-quickpdf.quickPdf",
+      "typeVersion": 1,
+      "position": [720, 300],
+      "notesInFlow": true,
+      "notes": "Keeps page 1 only.",
+      "credentials": {
+        "quickPdfApi": {
+          "id": "REPLACE_ME",
+          "name": "Quick PDF Tools API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "extractText",
+        "binaryPropertyName": "data",
+        "pages": "",
+        "textFormat": "text",
+        "keepLayout": false
+      },
+      "id": "quickpdf-extract-text",
+      "name": "Extract Text",
+      "type": "n8n-nodes-quickpdf.quickPdf",
+      "typeVersion": 1,
+      "position": [960, 300],
+      "notesInFlow": true,
+      "notes": "Adds json.text. Use it in an AI node, an If node or a database row.",
+      "credentials": {
+        "quickPdfApi": {
+          "id": "REPLACE_ME",
+          "name": "Quick PDF Tools API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When clicking ‘Test workflow’": {
+      "main": [[{ "node": "Fetch sample PDF", "type": "main", "index": 0 }]]
+    },
+    "Fetch sample PDF": {
+      "main": [[{ "node": "Get Info", "type": "main", "index": 0 }]]
+    },
+    "Get Info": {
+      "main": [[{ "node": "Extract Pages", "type": "main", "index": 0 }]]
+    },
+    "Extract Pages": {
+      "main": [[{ "node": "Extract Text", "type": "main", "index": 0 }]]
+    }
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

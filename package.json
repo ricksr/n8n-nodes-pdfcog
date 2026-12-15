@@ -1,11 +1,22 @@
 {
   "name": "n8n-nodes-quickpdf",
-  "version": "0.1.6",
-  "description": "Verified n8n community node: unlock, password-protect and repair PDFs with the Quick PDF Tools API. Works on n8n Cloud, no qpdf on the host.",
+  "version": "0.2.0",
+  "description": "Verified n8n community node for PDFs: merge, split, rotate, extract pages and text, render pages to images, unlock, protect and repair. Works on n8n Cloud, nothing to install on the host.",
   "keywords": [
     "n8n-community-node-package",
     "n8n",
+    "n8n-node",
     "pdf",
+    "merge-pdf",
+    "split-pdf",
+    "rotate-pdf",
+    "extract-pages",
+    "delete-pages",
+    "pdf-to-text",
+    "pdf-to-image",
+    "pdf-to-png",
+    "pdf-to-jpg",
+    "pdf-info",
     "unlock",
     "unlock-pdf",
     "decrypt-pdf",
@@ -16,6 +27,7 @@
     "qpdf",
     "ocr",
     "automation",
+    "workflow",
     "quickpdftools"
   ],
   "license": "MIT",
@@ -30,7 +42,7 @@
     "url": "git+https://github.com/ricksr/n8n-nodes-quickpdf.git"
   },
   "bugs": {
-    "url": "https://quickpdftools.net/contact.html"
+    "url": "https://github.com/ricksr/n8n-nodes-quickpdf/issues"
   },
   "main": "index.js",
   "scripts": {
@@ -40,10 +52,11 @@
     "validate": "node scripts/validate-build.mjs",
     "test:demo": "node scripts/validate-demo-workflow.mjs",
     "test:e2e": "node scripts/test-demo-e2e.mjs",
-    "test": "npm run validate && npm run test:demo && npm run test:e2e",
+    "test": "npm run validate && npm run test:demo && npm run test:e2e && npm run test:operations",
     "n8n:local": "node scripts/n8n-local.mjs",
     "n8n:bootstrap": "node scripts/n8n-docker-bootstrap.mjs",
-    "n8n:seed": "node scripts/n8n-seed-credential.mjs"
+    "n8n:seed": "node scripts/n8n-seed-credential.mjs",
+    "test:operations": "node scripts/test-operations.mjs"
   },
   "files": [
     "dist"

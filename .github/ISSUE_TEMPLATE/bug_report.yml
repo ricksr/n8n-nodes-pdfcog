@@ -1,0 +1,56 @@
+name: Bug report
+description: The node fails, returns the wrong result or behaves differently from the README
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please do not attach confidential PDFs and never paste an API key.
+        Account, billing and API questions go to https://quickpdftools.net/contact.html.
+  - type: dropdown
+    id: operation
+    attributes:
+      label: Operation
+      options:
+        - Merge
+        - Split
+        - Extract Pages
+        - Delete Pages
+        - Rotate
+        - Extract Text
+        - Render to Image
+        - Get Info
+        - Unlock
+        - Protect
+        - Repair
+        - Credential or install
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got. Include the error text from the node if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The node's parameters, and what kind of PDF it was (pages, size, encrypted or not, where it came from).
+    validations:
+      required: true
+  - type: input
+    id: package-version
+    attributes:
+      label: Version of n8n-nodes-quickpdf
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: n8n-version
+    attributes:
+      label: n8n version and hosting
+      placeholder: "1.94.0, n8n Cloud"
+    validations:
+      required: true
