@@ -30,10 +30,11 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Check the build and the demo workflows
+      - name: Check the build, the demo workflows and how the node waits for a conversion
         run: |
           npm run validate
           npm run test:demo
+          npm run test:jobs
 
       - name: Check that dist/ is committed and up to date
         run: git diff --exit-code -- dist

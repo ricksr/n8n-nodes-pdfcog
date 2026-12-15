@@ -3,11 +3,18 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.QuickPdf = void 0;
 const n8n_workflow_1 = require("n8n-workflow");
 const OPERATIONS = {
+    compress: { path: "compress", result: "pdf", suffix: "-compressed" },
+    convertHtml: { path: "from-html", result: "pdf", suffix: "" },
+    convertImage: { path: "from-image", result: "pdf", suffix: "" },
+    convertMarkdown: { path: "from-markdown", result: "pdf", suffix: "" },
+    convertOffice: { path: "from-office", result: "pdf", suffix: "" },
+    convertUrl: { path: "from-url", result: "pdf", suffix: "" },
     deletePages: { path: "delete-pages", result: "pdf", suffix: "-pages-deleted" },
     extractPages: { path: "extract-pages", result: "pdf", suffix: "-extracted" },
     extractText: { path: "to-text", result: "text", suffix: "" },
     getInfo: { path: "info", result: "info", suffix: "" },
     merge: { path: "merge", result: "pdf", suffix: "" },
+    ocr: { path: "ocr", result: "pdf", suffix: "-ocr" },
     protect: { path: "protect", result: "pdf", suffix: "-protected" },
     renderImage: { path: "to-image", result: "image", suffix: "-pages" },
     repair: { path: "repair", result: "pdf", suffix: "-repaired" },
@@ -16,9 +23,16 @@ const OPERATIONS = {
     unlock: { path: "unlock", result: "pdf", suffix: "-unlocked" },
 };
 const FILE_RESULT_OPERATIONS = [
+    "compress",
+    "convertHtml",
+    "convertImage",
+    "convertMarkdown",
+    "convertOffice",
+    "convertUrl",
     "deletePages",
     "extractPages",
     "merge",
+    "ocr",
     "protect",
     "renderImage",
     "repair",
@@ -26,11 +40,24 @@ const FILE_RESULT_OPERATIONS = [
     "split",
     "unlock",
 ];
+/** Operations that print text or a web address with a browser. They read no file from the item. */
+const RENDER_OPERATIONS = ["convertHtml", "convertMarkdown", "convertUrl"];
+/** Operations that read their input from a binary field of the item. */
+const FILE_INPUT_OPERATIONS = Object.keys(OPERATIONS).filter((operation) => !RENDER_OPERATIONS.includes(operation));
+/** Operations that can take several files and give one PDF: the least number of files each needs. */
+const MULTI_FILE_MINIMUM = { merge: 2, convertImage: 1 };
 /**
- * Waits, in milliseconds, before a request is sent again after the API answered "server busy".
- * Busy answers are not counted against the account's allowance, and a FormData body can be sent again.
+ * Waits, in milliseconds, before a request is sent again after the API answered "server busy" or
+ * "too many jobs". Neither is counted against the account's allowance, and a FormData body can be
+ * sent again.
  */
 const BUSY_RETRY_WAITS_MS = [2000, 4000, 6000];
+/**
+ * Conversions run as jobs. The API answers with the file when the job finishes within about 25
+ * seconds; otherwise it answers 202 and the node asks for the job until it is done.
+ */
+const JOB_POLL_MS = 1500;
+const JOB_TIMEOUT_MS = 10 * 60 * 1000;
 const KEYS_URL = "https://quickpdftools.net/developers/?utm_source=n8n&utm_medium=node&utm_campaign=error#keys";
 const PLANS_URL = "https://quickpdftools.net/plans/?utm_source=n8n&utm_medium=node&utm_campaign=error";
 /** HTTP status of a failed request, whichever shape the n8n helper threw. */
@@ -43,6 +70,10 @@ function httpStatusOf(error) {
 /** "report.pdf" becomes "report"; a name without ".pdf" is kept whole. */
 function baseName(fileName) {
     return (fileName || "document.pdf").replace(/\.pdf$/i, "") || "document";
+}
+/** "report.docx" and "photo.jpeg" become "report" and "photo": for files that are turned into a PDF. */
+function nameWithoutExtension(fileName, fallback) {
+    return (fileName || "").replace(/\.[A-Za-z0-9]{1,5}$/, "").trim() || fallback;
 }
 /** The file name the API suggests in Content-Disposition, if any. */
 function dispositionFileName(header) {
@@ -116,20 +147,36 @@ function readStoredZip(zip) {
     }
     return files;
 }
-/** Binary field names of an item that match a name or a pattern with "*", in natural order. */
-function matchBinaryFields(binary, pattern) {
+/**
+ * Binary field names of an item that match a name or a pattern with "*", in natural order.
+ * A pattern only takes the fields that hold the wanted kind of file, so "attachment_*" can sit
+ * next to other attachments.
+ */
+function matchBinaryFields(binary, pattern, kind = "pdf") {
     if (!pattern.includes("*"))
         return [pattern];
     const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
     const matcher = new RegExp(`^${escaped}$`);
+    const wanted = kind === "image"
+        ? { mimeType: /^image\/(jpeg|jpg|png)$/i, fileName: /\.(jpe?g|png)$/i }
+        : { mimeType: /^application\/pdf$/i, fileName: /\.pdf$/i };
     return Object.keys(binary || {})
         .filter((name) => matcher.test(name))
         .filter((name) => {
         const file = (binary || {})[name];
-        return file.mimeType === "application/pdf" || /\.pdf$/i.test(file.fileName || "");
+        return wanted.mimeType.test(file.mimeType || "") || wanted.fileName.test(file.fileName || "");
     })
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
+/** The API tells Office files apart by the extension in the file name; this names a file that has none. */
+const OFFICE_EXTENSION_BY_TYPE = {
+    "application/msword": "doc",
+    "application/vnd.ms-excel": "xls",
+    "application/vnd.ms-powerpoint": "ppt",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+};
 /** What the API says, without the parts that only make sense to someone calling it by hand. */
 function cleanApiMessage(message) {
     return message
@@ -152,6 +199,18 @@ function describeFailure(statusCode, code) {
         return 'Fill in "Page Ranges" so the result has at most 100 files, for example 1-50,51-100.';
     }
     if (code === "output_too_large") {
+        return undefined;
+    }
+    if (code === "too_many_jobs") {
+        return `This account already has as many conversions running as its tier allows. The node already tried again three times. Let the running ones finish, or see the tiers at ${PLANS_URL}`;
+    }
+    if (code === "url_unreachable" || code === "invalid_url") {
+        return "Only public http and https addresses on the standard ports can be converted. Pages behind a login, on a private network or on localhost cannot.";
+    }
+    if (code === "unsupported_input") {
+        return "Convert Office File to PDF takes docx, doc, xlsx, xls, pptx and ppt files, and Convert Image to PDF takes JPEG and PNG images. The file name must carry its extension.";
+    }
+    if (code === "too_many_pages") {
         return undefined;
     }
     if (code === "server_busy") {
@@ -186,7 +245,7 @@ class QuickPdf {
             group: ["transform"],
             version: [1],
             subtitle: '={{$parameter["operation"]}}',
-            description: "Merge, split, rotate, unlock, protect and repair PDFs, extract pages and text, and render pages to images. Works on n8n Cloud.",
+            description: "Convert HTML, web pages, Markdown, Office files and images to PDF, compress, OCR, merge, split, rotate, unlock, protect and repair PDFs. Works on n8n Cloud.",
             defaults: { name: "Quick PDF" },
             usableAsTool: true,
             inputs: ["main" /* NodeConnectionType.Main */],
@@ -220,6 +279,42 @@ class QuickPdf {
                     },
                     options: [
                         {
+                            name: "Compress",
+                            value: "compress",
+                            description: "Make a PDF smaller: images are scaled down, text stays text",
+                            action: "Compress a PDF",
+                        },
+                        {
+                            name: "Convert HTML to PDF",
+                            value: "convertHtml",
+                            description: "Print an HTML document, with its CSS and JavaScript, as a PDF",
+                            action: "Convert HTML to a PDF",
+                        },
+                        {
+                            name: "Convert Image to PDF",
+                            value: "convertImage",
+                            description: "Put 1 to 20 JPEG or PNG images into one PDF, one page per image",
+                            action: "Convert images to a PDF",
+                        },
+                        {
+                            name: "Convert Markdown to PDF",
+                            value: "convertMarkdown",
+                            description: "Turn Markdown text, with tables and code blocks, into a styled PDF",
+                            action: "Convert markdown text to a PDF",
+                        },
+                        {
+                            name: "Convert Office File to PDF",
+                            value: "convertOffice",
+                            description: "Convert a Word, Excel or PowerPoint file to a PDF",
+                            action: "Convert an office file to a PDF",
+                        },
+                        {
+                            name: "Convert URL to PDF",
+                            value: "convertUrl",
+                            description: "Print a public web page as a PDF",
+                            action: "Convert a web page to a PDF",
+                        },
+                        {
                             name: "Delete Pages",
                             value: "deletePages",
                             description: "Remove the pages you list and keep the rest",
@@ -248,6 +343,12 @@ class QuickPdf {
                             value: "merge",
                             description: "Join 2 to 20 PDFs into one",
                             action: "Merge several PDF files into one",
+                        },
+                        {
+                            name: "OCR",
+                            value: "ocr",
+                            description: "Add a text layer to a scanned PDF of up to 20 pages, so it can be searched and copied",
+                            action: "Make a scanned PDF searchable",
                         },
                         {
                             name: "Protect",
@@ -316,6 +417,32 @@ class QuickPdf {
                     default: "allItems",
                 },
                 {
+                    displayName: "Take Images From",
+                    name: "imageSource",
+                    type: "options",
+                    required: true,
+                    noDataExpression: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["convertImage"],
+                        },
+                    },
+                    options: [
+                        {
+                            name: "All Incoming Items",
+                            value: "allItems",
+                            description: "One image per incoming item, placed in item order into a single PDF",
+                        },
+                        {
+                            name: "Fields on Each Item",
+                            value: "fields",
+                            description: "Each item gives one PDF from the image fields you list",
+                        },
+                    ],
+                    default: "fields",
+                },
+                {
                     displayName: "Binary Property",
                     name: "binaryPropertyName",
                     type: "string",
@@ -324,10 +451,274 @@ class QuickPdf {
                     displayOptions: {
                         show: {
                             resource: ["document"],
+                            operation: FILE_INPUT_OPERATIONS,
                         },
                     },
-                    hint: "For Merge with several fields: list them in merge order, or use a pattern such as attachment_*",
-                    description: "Name of the binary field that holds the input PDF. For Merge with several fields on each item, list the fields in merge order, separated by commas. A pattern such as attachment_* takes every PDF attachment of the item.",
+                    hint: "Merge and Convert Image to PDF: list several fields in order, or use a pattern such as attachment_*",
+                    description: "Name of the binary field that holds the input file. For Merge and Convert Image to PDF with fields on each item, list the fields in order, separated by commas. A pattern such as attachment_* takes every matching attachment of the item.",
+                },
+                {
+                    displayName: "HTML",
+                    name: "html",
+                    type: "string",
+                    typeOptions: { rows: 8 },
+                    default: "",
+                    required: true,
+                    placeholder: "<h1>Invoice 42</h1><p>Thank you.</p>",
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["convertHtml"],
+                        },
+                    },
+                    description: "The HTML document to print. CSS, web fonts and JavaScript run. Images, fonts and stylesheets are loaded from public web addresses only.",
+                },
+                {
+                    displayName: "Markdown",
+                    name: "markdown",
+                    type: "string",
+                    typeOptions: { rows: 8 },
+                    default: "",
+                    required: true,
+                    placeholder: "# Release notes",
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["convertMarkdown"],
+                        },
+                    },
+                    description: "The Markdown text. Tables, task lists and fenced code blocks are supported. The first heading becomes the document title.",
+                },
+                {
+                    displayName: "URL",
+                    name: "url",
+                    type: "string",
+                    default: "",
+                    required: true,
+                    placeholder: "https://example.com/report",
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["convertUrl"],
+                        },
+                    },
+                    description: "Address of the page to print. It must be a public http or https address; pages behind a login or on a private network cannot be reached.",
+                },
+                {
+                    displayName: "Compression Level",
+                    name: "compressionLevel",
+                    type: "options",
+                    required: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["compress"],
+                        },
+                    },
+                    options: [
+                        {
+                            name: "Balanced",
+                            value: "balanced",
+                            description: "Images at 150 dpi and JPEG quality 75. Good for reading on screen and for printing.",
+                        },
+                        {
+                            name: "Light",
+                            value: "light",
+                            description: "No image is changed. Only the structure of the file is packed tighter.",
+                        },
+                        {
+                            name: "Strong",
+                            value: "strong",
+                            description: "Images at 100 dpi and JPEG quality 55. Smallest file, for email and upload limits.",
+                        },
+                    ],
+                    default: "balanced",
+                    description: "How far images are reduced. Text, fonts and vector drawings are never changed.",
+                },
+                {
+                    displayName: "Grayscale",
+                    name: "grayscale",
+                    type: "boolean",
+                    required: true,
+                    default: false,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["compress"],
+                            compressionLevel: ["balanced", "strong"],
+                        },
+                    },
+                    description: "Whether to store colour images in grey, which makes scans smaller still",
+                },
+                {
+                    displayName: "Paper Size",
+                    name: "paperSize",
+                    type: "options",
+                    required: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: RENDER_OPERATIONS,
+                        },
+                    },
+                    options: [
+                        { name: "A3", value: "a3" },
+                        { name: "A4", value: "a4" },
+                        { name: "A5", value: "a5" },
+                        { name: "Legal", value: "legal" },
+                        { name: "Letter", value: "letter" },
+                    ],
+                    default: "a4",
+                    description: "Size of the pages of the PDF",
+                },
+                {
+                    displayName: "Orientation",
+                    name: "orientation",
+                    type: "options",
+                    required: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: RENDER_OPERATIONS,
+                        },
+                    },
+                    options: [
+                        { name: "Landscape", value: "landscape" },
+                        { name: "Portrait", value: "portrait" },
+                    ],
+                    default: "portrait",
+                    description: "Direction of the pages",
+                },
+                {
+                    displayName: "Margin",
+                    name: "margin",
+                    type: "string",
+                    default: "",
+                    placeholder: "15mm",
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: RENDER_OPERATIONS,
+                        },
+                    },
+                    description: "Page margin as in CSS: one to four sizes in mm, cm, in or px, for example 15mm or 0.5in 1in. Leave empty for the default of about 10 mm.",
+                },
+                {
+                    displayName: "Print Backgrounds",
+                    name: "printBackground",
+                    type: "boolean",
+                    required: true,
+                    default: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: RENDER_OPERATIONS,
+                        },
+                    },
+                    description: "Whether to print background colours and images of the page",
+                },
+                {
+                    displayName: "Additional Options",
+                    name: "renderOptions",
+                    type: "collection",
+                    placeholder: "Add option",
+                    default: {},
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: RENDER_OPERATIONS,
+                        },
+                    },
+                    options: [
+                        {
+                            displayName: "Footer HTML",
+                            name: "footer",
+                            type: "string",
+                            default: "",
+                            placeholder: '<span class="pageNumber"></span> / <span class="totalPages"></span>',
+                            description: "HTML printed at the bottom of every page. Elements with the class pageNumber, totalPages, date, title or URL are filled in.",
+                        },
+                        {
+                            displayName: "Header HTML",
+                            name: "header",
+                            type: "string",
+                            default: "",
+                            description: "HTML printed at the top of every page. Elements with the class pageNumber, totalPages, date, title or URL are filled in.",
+                        },
+                        {
+                            displayName: "Media Type",
+                            name: "mediaType",
+                            type: "options",
+                            options: [
+                                { name: "Print", value: "print", description: "Use the print styles of the page" },
+                                { name: "Screen", value: "screen", description: "Print the page as it looks in a browser window" },
+                            ],
+                            default: "print",
+                            description: "Which CSS media the page is printed with",
+                        },
+                        {
+                            displayName: "Scale",
+                            name: "scale",
+                            type: "number",
+                            typeOptions: { minValue: 0.1, maxValue: 2, numberPrecision: 2 },
+                            default: 1,
+                            description: "Zoom of the content, from 0.1 to 2",
+                        },
+                        {
+                            displayName: "Wait Before Printing (Ms)",
+                            name: "waitFor",
+                            type: "number",
+                            typeOptions: { minValue: 0, maxValue: 10000 },
+                            default: 0,
+                            description: "Extra milliseconds to wait after the page has loaded, up to 10000, for content that arrives late",
+                        },
+                    ],
+                },
+                {
+                    displayName: "File Name",
+                    name: "outputFileName",
+                    type: "string",
+                    default: "document.pdf",
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: RENDER_OPERATIONS,
+                        },
+                    },
+                    description: "Name of the resulting PDF file",
+                },
+                {
+                    displayName: "Page Size",
+                    name: "imagePageSize",
+                    type: "options",
+                    required: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["convertImage"],
+                        },
+                    },
+                    options: [
+                        { name: "A4", value: "a4" },
+                        { name: "Fit to Image", value: "auto", description: "Each page takes the shape of its image, no larger than A4" },
+                        { name: "Letter", value: "letter" },
+                    ],
+                    default: "auto",
+                    description: "Size of the pages of the PDF",
+                },
+                {
+                    displayName: "Margin (Points)",
+                    name: "imageMargin",
+                    type: "number",
+                    typeOptions: { minValue: 0, maxValue: 144 },
+                    default: 0,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["convertImage"],
+                        },
+                    },
+                    description: "Empty border around each image, from 0 to 144 points. 72 points are one inch.",
                 },
                 {
                     displayName: "Password",
@@ -524,7 +915,7 @@ class QuickPdf {
         };
     }
     async execute() {
-        var _a;
+        var _a, _b, _c, _d, _e, _f;
         const items = this.getInputData();
         const returnData = [];
         const credentials = await this.getCredentials("quickPdfApi");
@@ -545,12 +936,17 @@ class QuickPdf {
             }
             return { binary, buffer: await this.helpers.getBinaryDataBuffer(itemIndex, field) };
         };
-        const appendFile = (form, file) => {
-            form.append("file", new Blob([new Uint8Array(file.buffer)], { type: file.binary.mimeType || "application/pdf" }), file.binary.fileName || "document.pdf");
+        const appendFile = (form, file, fallbackName = "document.pdf") => {
+            // The API tells Office files apart by the extension, so a file without one in its name gets it.
+            const extension = String(file.binary.fileExtension || "").replace(/^\./, "") || OFFICE_EXTENSION_BY_TYPE[String(file.binary.mimeType || "").toLowerCase()] || "";
+            let name = file.binary.fileName || (extension ? `document.${extension}` : fallbackName);
+            if (extension && !/\.[A-Za-z0-9]{1,5}$/.test(name))
+                name = `${name}.${extension}`;
+            form.append("file", new Blob([new Uint8Array(file.buffer)], { type: file.binary.mimeType || "application/pdf" }), name);
         };
         /** Send the form and return the result body, or throw the API's own error message. */
         const callApi = async (operation, form, itemIndex) => {
-            var _a, _b;
+            var _a, _b, _c;
             const send = async () => {
                 const answer = await this.helpers.httpRequestWithAuthentication.call(this, "quickPdfApi", {
                     method: "POST",
@@ -569,10 +965,52 @@ class QuickPdf {
             };
             let sent = await send();
             for (const wait of BUSY_RETRY_WAITS_MS) {
-                if (sent.status !== 429 || !sent.bytes.includes("server_busy"))
+                if (sent.status !== 429 || !(sent.bytes.includes("server_busy") || sent.bytes.includes("too_many_jobs")))
                     break;
                 await (0, n8n_workflow_1.sleep)(wait);
                 sent = await send();
+            }
+            // A conversion that outlasts the API's own wait answers 202 with a job: follow it to its file.
+            if (sent.status === 202) {
+                let job = JSON.parse(sent.bytes.toString("utf8"));
+                const deadline = Date.now() + JOB_TIMEOUT_MS;
+                while (job.status !== "ready") {
+                    if (job.status === "failed" || job.status === "cancelled") {
+                        const code = String(job.code || "processing_failed");
+                        const message = cleanApiMessage(String(job.error || "")) || "The conversion failed";
+                        throw new n8n_workflow_1.NodeApiError(this.getNode(), { message, code }, {
+                            message,
+                            description: describeFailure(400, code),
+                            httpCode: "400",
+                            itemIndex,
+                        });
+                    }
+                    if (Date.now() > deadline) {
+                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), "The conversion did not finish within 10 minutes", {
+                            itemIndex,
+                            description: "The job may still finish on the service, but this run stopped waiting for it. Try a smaller file.",
+                        });
+                    }
+                    await (0, n8n_workflow_1.sleep)(JOB_POLL_MS);
+                    job = (await this.helpers.httpRequestWithAuthentication.call(this, "quickPdfApi", {
+                        method: "GET",
+                        url: `${apiBase}${String(job.statusUrl)}`,
+                        json: true,
+                    }));
+                }
+                const fetched = await this.helpers.httpRequestWithAuthentication.call(this, "quickPdfApi", {
+                    method: "GET",
+                    url: `${apiBase}${String(job.resultUrl)}`,
+                    encoding: "arraybuffer",
+                    returnFullResponse: true,
+                    ignoreHttpStatusErrors: true,
+                    json: false,
+                });
+                sent = {
+                    answer: fetched,
+                    status: Number(fetched.statusCode || 0),
+                    bytes: Buffer.isBuffer(fetched.body) ? fetched.body : Buffer.from(fetched.body),
+                };
             }
             const response = sent.answer;
             const statusCode = sent.status;
@@ -593,6 +1031,8 @@ class QuickPdf {
                 }
                 if (code === "server_busy")
                     message = "Quick PDF Tools is busy right now";
+                else if (code === "too_many_jobs")
+                    message = "Too many conversions are running for this account";
                 else if (statusCode === 429)
                     message = "Quick PDF Tools request limit reached";
                 if (code === "missing_file")
@@ -604,13 +1044,22 @@ class QuickPdf {
                     itemIndex,
                 });
             }
-            return { body, contentType, fileName: dispositionFileName((_b = response.headers) === null || _b === void 0 ? void 0 : _b["content-disposition"]) };
+            return {
+                body,
+                contentType,
+                fileName: dispositionFileName((_b = response.headers) === null || _b === void 0 ? void 0 : _b["content-disposition"]),
+                originalBytes: Number((_c = response.headers) === null || _c === void 0 ? void 0 : _c["x-original-size"]) || 0,
+            };
         };
         /** Turn an API result into the output item for the given source file name. */
         const buildItem = async (operation, resource, result, source, inputFileName, outputField, pairedItem, extra = {}, separateFiles = false) => {
             var _a;
             const spec = OPERATIONS[operation];
             const meta = { resource, operation, apiBase, bytes: result.body.length, ...extra };
+            if (operation === "compress" && result.originalBytes) {
+                meta.originalBytes = result.originalBytes;
+                meta.savedPercent = Math.max(0, Math.round((1 - result.body.length / result.originalBytes) * 100));
+            }
             if (spec.result === "info") {
                 const info = JSON.parse(result.body.toString("utf8"));
                 return [{ json: { ...source.json, info, quickPdf: meta }, binary: source.binary, pairedItem }];
@@ -706,15 +1155,32 @@ class QuickPdf {
             }
             throw new n8n_workflow_1.NodeApiError(this.getNode(), error);
         };
-        // Merge across items is one request for the whole input, so it runs before the per-item loop.
-        if (items.length > 0 &&
-            this.getNodeParameter("operation", 0) === "merge" &&
-            this.getNodeParameter("mergeSource", 0, "allItems") === "allItems") {
+        /** The form fields of Convert Image to PDF other than the images. */
+        const appendImageOptions = (form, itemIndex) => {
+            form.append("pageSize", this.getNodeParameter("imagePageSize", itemIndex, "auto"));
+            const rawMargin = this.getNodeParameter("imageMargin", itemIndex, 0);
+            const margin = Math.round(Number(rawMargin));
+            if (rawMargin === "" || rawMargin === null || !Number.isFinite(margin) || margin < 0 || margin > 144) {
+                throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Margin (Points) must be a number from 0 to 144", {
+                    itemIndex,
+                    description: `The node received "${String(rawMargin)}".`,
+                });
+            }
+            if (margin)
+                form.append("margin", String(margin));
+        };
+        // Merge, or images to one PDF, across items is one request for the whole input, so it runs
+        // before the per-item loop.
+        const firstOperation = items.length > 0 ? this.getNodeParameter("operation", 0) : undefined;
+        const acrossItems = (firstOperation === "merge" && this.getNodeParameter("mergeSource", 0, "allItems") === "allItems") ||
+            (firstOperation === "convertImage" && this.getNodeParameter("imageSource", 0, "fields") === "allItems");
+        if (firstOperation && acrossItems) {
+            const isMerge = firstOperation === "merge";
             try {
                 const resource = this.getNodeParameter("resource", 0);
                 const field = this.getNodeParameter("binaryPropertyName", 0).split(",")[0].trim();
                 const outputField = String(this.getNodeParameter("outputBinaryPropertyName", 0, "data") || "").trim() || "data";
-                if (items.length < 2) {
+                if (isMerge && items.length < 2) {
                     throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Merge needs at least two PDFs", {
                         description: 'Only one item arrived. Send one PDF per item, or switch "Take PDFs From" to "Several Fields on Each Item".',
                     });
@@ -724,11 +1190,13 @@ class QuickPdf {
                     files.push(await readPdf(index, field));
                 const form = new FormData();
                 for (const file of files)
-                    appendFile(form, file);
-                const result = await callApi("merge", form, 0);
+                    appendFile(form, file, isMerge ? "document.pdf" : "image.jpg");
+                if (!isMerge)
+                    appendImageOptions(form, 0);
+                const result = await callApi(firstOperation, form, 0);
                 const allItems = items.map((_, index) => ({ item: index }));
-                const merged = await buildItem("merge", resource, result, { json: {}, pairedItem: allItems }, "merged.pdf", outputField, allItems, { files: files.length });
-                returnData.push(...merged);
+                const combined = await buildItem(firstOperation, resource, result, { json: {}, pairedItem: allItems }, isMerge ? "merged.pdf" : "images.pdf", outputField, allItems, { files: files.length });
+                returnData.push(...combined);
             }
             catch (error) {
                 if (!this.continueOnFail())
@@ -751,41 +1219,85 @@ class QuickPdf {
                 if (!spec) {
                     throw new n8n_workflow_1.NodeOperationError(this.getNode(), `Unknown operation "${operation}"`, { itemIndex: i });
                 }
-                const binaryPropertyName = String((_a = this.getNodeParameter("binaryPropertyName", i)) !== null && _a !== void 0 ? _a : "").trim();
+                const binaryPropertyName = String((_a = this.getNodeParameter("binaryPropertyName", i, "")) !== null && _a !== void 0 ? _a : "").trim();
                 const outputBinaryPropertyName = String(this.getNodeParameter("outputBinaryPropertyName", i, "data") || "").trim() || "data";
                 const form = new FormData();
                 const extra = {};
                 let inputFileName;
-                if (operation === "merge") {
+                const minimumFiles = MULTI_FILE_MINIMUM[operation];
+                if (minimumFiles) {
+                    const isMerge = operation === "merge";
                     const fields = [];
                     for (const name of binaryPropertyName.split(",").map((part) => part.trim())) {
                         if (!name)
                             continue;
-                        for (const field of matchBinaryFields(items[i].binary, name)) {
-                            // A pattern never adds a field twice; a field you list twice is merged twice.
+                        for (const field of matchBinaryFields(items[i].binary, name, isMerge ? "pdf" : "image")) {
+                            // A pattern never adds a field twice; a field you list twice is used twice.
                             if (!name.includes("*") || !fields.includes(field))
                                 fields.push(field);
                         }
                     }
-                    if (fields.length < 2) {
+                    if (fields.length < minimumFiles) {
                         const available = Object.keys(items[i].binary || {}).join(", ") || "none";
-                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Merge needs at least two PDFs", {
+                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), isMerge ? "Merge needs at least two PDFs" : "Convert Image to PDF needs at least one image", {
                             itemIndex: i,
-                            description: `List two or more binary fields in "Binary Property", separated by commas, for example data,data2, or use a pattern such as attachment_*. Binary fields on this item: ${available}.`,
+                            description: isMerge
+                                ? `List two or more binary fields in "Binary Property", separated by commas, for example data,data2, or use a pattern such as attachment_*. Binary fields on this item: ${available}.`
+                                : `Name the binary field that holds the image in "Binary Property". Binary fields on this item: ${available}.`,
                         });
                     }
                     const files = [];
                     for (const field of fields)
                         files.push(await readPdf(i, field));
                     for (const file of files)
-                        appendFile(form, file);
-                    inputFileName = "merged.pdf";
+                        appendFile(form, file, isMerge ? "document.pdf" : "image.jpg");
+                    inputFileName = isMerge ? "merged.pdf" : `${nameWithoutExtension(files[0].binary.fileName, "images")}.pdf`;
                     extra.files = files.length;
+                    if (!isMerge)
+                        appendImageOptions(form, i);
+                }
+                else if (RENDER_OPERATIONS.includes(operation)) {
+                    const source = { convertHtml: "html", convertMarkdown: "markdown", convertUrl: "url" }[operation];
+                    const label = { html: "HTML", markdown: "Markdown", url: "URL" }[source];
+                    const value = String((_b = this.getNodeParameter(source, i, "")) !== null && _b !== void 0 ? _b : "");
+                    if (!value.trim()) {
+                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label} is required for this operation`, {
+                            itemIndex: i,
+                            description: `Fill in "${label}", or map it from the previous node with an expression.`,
+                        });
+                    }
+                    form.append(source, source === "url" ? value.trim() : value);
+                    form.append("pageSize", this.getNodeParameter("paperSize", i, "a4"));
+                    form.append("orientation", this.getNodeParameter("orientation", i, "portrait"));
+                    const margin = String((_c = this.getNodeParameter("margin", i, "")) !== null && _c !== void 0 ? _c : "").trim();
+                    if (margin)
+                        form.append("margin", margin);
+                    form.append("printBackground", this.getNodeParameter("printBackground", i, true) ? "true" : "false");
+                    const more = this.getNodeParameter("renderOptions", i, {});
+                    if (String((_d = more.header) !== null && _d !== void 0 ? _d : "").trim())
+                        form.append("header", String(more.header));
+                    if (String((_e = more.footer) !== null && _e !== void 0 ? _e : "").trim())
+                        form.append("footer", String(more.footer));
+                    if (more.mediaType)
+                        form.append("mediaType", String(more.mediaType));
+                    if (more.scale !== undefined && more.scale !== "" && Number(more.scale) !== 1)
+                        form.append("scale", String(more.scale));
+                    if (Number(more.waitFor) > 0)
+                        form.append("waitFor", String(Math.round(Number(more.waitFor))));
+                    const wanted = String((_f = this.getNodeParameter("outputFileName", i, "document.pdf")) !== null && _f !== void 0 ? _f : "").trim();
+                    inputFileName = `${wanted.replace(/[\\/]/g, "-").replace(/\.pdf$/i, "") || "document"}.pdf`;
                 }
                 else {
                     const file = await readPdf(i, binaryPropertyName);
-                    appendFile(form, file);
-                    inputFileName = file.binary.fileName;
+                    appendFile(form, file, operation === "convertOffice" ? "document.docx" : "document.pdf");
+                    inputFileName =
+                        operation === "convertOffice" ? `${nameWithoutExtension(file.binary.fileName, "document")}.pdf` : file.binary.fileName;
+                }
+                if (operation === "compress") {
+                    const level = this.getNodeParameter("compressionLevel", i, "balanced");
+                    form.append("level", level);
+                    if (level !== "light" && this.getNodeParameter("grayscale", i, false))
+                        form.append("grayscale", "true");
                 }
                 if (operation === "unlock" || operation === "protect") {
                     const password = this.getNodeParameter("password", i);

@@ -31,11 +31,18 @@ if (pkg.dependencies && Object.keys(pkg.dependencies).length) {
 if (!pkg.author?.email) problems.push("package.json author.email is missing");
 
 const EXPECTED_OPERATIONS = [
+  "compress",
+  "convertHtml",
+  "convertImage",
+  "convertMarkdown",
+  "convertOffice",
+  "convertUrl",
   "deletePages",
   "extractPages",
   "extractText",
   "getInfo",
   "merge",
+  "ocr",
   "protect",
   "renderImage",
   "repair",

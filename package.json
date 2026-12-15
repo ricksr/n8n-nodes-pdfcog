@@ -1,7 +1,7 @@
 {
   "name": "n8n-nodes-quickpdf",
-  "version": "0.2.1",
-  "description": "Verified n8n community node for PDFs: merge, split, rotate, extract pages and text, render pages to images, unlock, protect and repair. Works on n8n Cloud, nothing to install on the host.",
+  "version": "0.3.0",
+  "description": "Verified n8n community node for PDFs: convert HTML, web pages, Markdown, Office files and images to PDF, compress, OCR, merge, split, rotate, extract pages and text, unlock, protect and repair. Works on n8n Cloud, nothing to install on the host.",
   "keywords": [
     "n8n-community-node-package",
     "n8n",
@@ -17,6 +17,17 @@
     "pdf-to-png",
     "pdf-to-jpg",
     "pdf-info",
+    "html-to-pdf",
+    "url-to-pdf",
+    "markdown-to-pdf",
+    "word-to-pdf",
+    "docx-to-pdf",
+    "excel-to-pdf",
+    "image-to-pdf",
+    "jpg-to-pdf",
+    "compress-pdf",
+    "pdf-generator",
+    "invoice-pdf",
     "unlock",
     "unlock-pdf",
     "decrypt-pdf",
@@ -52,12 +63,13 @@
     "validate": "node scripts/validate-build.mjs",
     "test:demo": "node scripts/validate-demo-workflow.mjs",
     "test:e2e": "node scripts/test-demo-e2e.mjs",
-    "test": "npm run validate && npm run test:demo && npm run test:e2e && npm run test:operations",
+    "test": "npm run validate && npm run test:demo && npm run test:jobs && npm run test:e2e && npm run test:operations",
     "n8n:local": "node scripts/n8n-local.mjs",
     "n8n:bootstrap": "node scripts/n8n-docker-bootstrap.mjs",
     "n8n:seed": "node scripts/n8n-seed-credential.mjs",
     "test:operations": "node scripts/test-operations.mjs",
-    "scan": "npx --yes @n8n/scan-community-package ."
+    "scan": "npx --yes @n8n/scan-community-package .",
+    "test:jobs": "node scripts/test-jobs.mjs"
   },
   "files": [
     "dist"

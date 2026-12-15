@@ -2,6 +2,26 @@
 
 All notable changes to `n8n-nodes-quickpdf` are listed here. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.3.0 (2026-12-15)
+
+Seven new operations: the node now makes PDFs as well as changing them. Workflows built with earlier versions keep working without changes.
+
+### Added
+
+- **Convert HTML to PDF**, **Convert URL to PDF** and **Convert Markdown to PDF**: printed with a real browser engine, with paper size, orientation, margins, header and footer, print or screen styles, scale and an output file name. No binary input is needed, so the node can sit anywhere in a workflow.
+- **Convert Office File to PDF**: Word, Excel and PowerPoint files (docx, doc, xlsx, xls, pptx, ppt).
+- **Convert Image to PDF**: 1 to 20 JPEG or PNG images, one page each, from several fields of one item or from all incoming items.
+- **Compress**: three levels and a greyscale switch. Text, fonts, links and form fields stay as they are, and the result is never larger than the input. `json.quickPdf` reports `originalBytes` and `savedPercent`.
+- **OCR**: adds a text layer to a scanned PDF (English, up to 20 pages).
+- The node waits for conversions that take longer than one request and returns the finished file, so nothing needs a Wait node or a loop.
+- `npm run test:jobs`, which checks that waiting against a stand-in API, and 19 more checks in `npm run test:operations`.
+
+### Changed
+
+- "Too many conversions running for this account" is retried like a busy service, up to three times, before it fails the item.
+- A file with no extension in its name is sent with the one its type implies, so Office files downloaded without a name convert.
+- A pattern in Binary Property (such as `attachment_*`) takes the images for Convert Image to PDF, and the PDFs for Merge.
+
 ## 0.2.1 (2026-12-15)
 
 Found by running 0.2.0 through about 150 edge cases and the README recipes in a real n8n.
