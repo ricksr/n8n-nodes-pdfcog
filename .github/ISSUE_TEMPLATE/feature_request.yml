@@ -1,0 +1,22 @@
+name: Feature request
+description: A new operation, a new option or a better default
+labels: [enhancement]
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What are you trying to build?
+      description: The workflow around it helps more than the feature alone. What comes before this node and what comes after?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should the node do?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you handle it today?
+      description: Another node, a script, a different service, or not at all.

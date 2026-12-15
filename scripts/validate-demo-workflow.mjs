@@ -1,27 +1,59 @@
 #!/usr/bin/env node
-/** Structural checks for workflows/demo-verification.json (Creator Portal + local n8n). */
+/**
+ * Structural checks for the importable workflows in workflows/: every Quick PDF Tools node uses an
+ * operation and parameters the built node really has, so an example cannot drift from the code.
+ * demo-verification.json is the one n8n reviewers run, so its exact shape is pinned.
+ */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const workflowPath = path.join(root, "workflows", "demo-verification.json");
-const wf = JSON.parse(fs.readFileSync(workflowPath, "utf8"));
+const require = createRequire(import.meta.url);
+const NODE_TYPE = "n8n-nodes-quickpdf.quickPdf";
 
-const types = wf.nodes.map((n) => n.type);
-if (!types.includes("n8n-nodes-quickpdf.quickPdf")) {
-  console.error("demo workflow: missing Quick PDF Tools node");
-  process.exit(1);
-}
-const qp = wf.nodes.find((n) => n.type === "n8n-nodes-quickpdf.quickPdf");
-const params = qp?.parameters ?? {};
-if (params.operation !== "unlock" || params.password !== "secret123") {
-  console.error("demo workflow: expected unlock + secret123");
-  process.exit(1);
-}
-if (!wf.connections || Object.keys(wf.connections).length < 2) {
-  console.error("demo workflow: expected chained connections");
-  process.exit(1);
+const { QuickPdf } = require(path.join(root, "dist/nodes/QuickPdf/QuickPdf.node.js"));
+const { properties } = new QuickPdf().description;
+const operations = new Set(properties.find((property) => property.name === "operation").options.map((option) => option.value));
+const parameterNames = new Set(properties.map((property) => property.name));
+
+const problems = [];
+const workflowDir = path.join(root, "workflows");
+const files = fs.readdirSync(workflowDir).filter((name) => name.endsWith(".json")).sort();
+
+for (const file of files) {
+  const workflow = JSON.parse(fs.readFileSync(path.join(workflowDir, file), "utf8"));
+  const pdfNodes = workflow.nodes.filter((node) => node.type === NODE_TYPE);
+  if (!pdfNodes.length) problems.push(`${file}: no Quick PDF Tools node`);
+  const names = new Set(workflow.nodes.map((node) => node.name));
+  for (const [from, outputs] of Object.entries(workflow.connections || {})) {
+    if (!names.has(from)) problems.push(`${file}: connection from unknown node "${from}"`);
+    for (const target of (outputs.main || []).flat()) {
+      if (!names.has(target.node)) problems.push(`${file}: connection to unknown node "${target.node}"`);
+    }
+  }
+  for (const node of pdfNodes) {
+    const params = node.parameters ?? {};
+    if (!operations.has(params.operation)) problems.push(`${file}: "${node.name}" uses unknown operation "${params.operation}"`);
+    for (const name of Object.keys(params)) {
+      if (!parameterNames.has(name)) problems.push(`${file}: "${node.name}" sets unknown parameter "${name}"`);
+    }
+    if (!node.credentials?.quickPdfApi) problems.push(`${file}: "${node.name}" has no quickPdfApi credential slot`);
+  }
+  if (workflow.nodes.length - 1 !== Object.keys(workflow.connections || {}).length) {
+    problems.push(`${file}: expected the nodes to be chained one after another`);
+  }
 }
 
-console.log("validate-demo-workflow: OK", wf.name);
+const demo = JSON.parse(fs.readFileSync(path.join(workflowDir, "demo-verification.json"), "utf8"));
+const demoParams = demo.nodes.find((node) => node.type === NODE_TYPE)?.parameters ?? {};
+if (demoParams.operation !== "unlock" || demoParams.password !== "secret123") {
+  problems.push("demo-verification.json: expected unlock + secret123");
+}
+
+if (problems.length) {
+  for (const problem of problems) console.error("validate-demo-workflow:", problem);
+  process.exit(1);
+}
+console.log(`validate-demo-workflow: OK (${files.join(", ")})`);
