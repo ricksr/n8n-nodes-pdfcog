@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 
-const { QuickPdf } = require(path.join(root, "dist/nodes/QuickPdf/QuickPdf.node.js"));
-export const node = new QuickPdf();
+const { PdfCog } = require(path.join(root, "dist/nodes/PdfCog/PdfCog.node.js"));
+export const node = new PdfCog();
 
 /** A small valid PDF with `pageCount` pages; page n carries the text "<label> page n". */
 export function makePdf(pageCount, label = "Sample", { blank = false } = {}) {
@@ -106,13 +106,13 @@ export function createRunner({ apiBase, apiKey }) {
       continueOnFail = false,
       executionId = `test-${process.pid}-${Date.now()}-${++executions}`,
       workflowId = "wf-test",
-      nodeName = "Quick PDF",
+      nodeName = "PDFCog",
       dropResponse = () => false,
     } = {},
   ) {
     const context = {
       getInputData: () => items,
-      getNode: () => ({ name: nodeName, type: "n8n-nodes-quickpdf.quickPdf", typeVersion: 1, parameters }),
+      getNode: () => ({ name: nodeName, type: "n8n-nodes-pdfcog.pdfCog", typeVersion: 1, parameters }),
       getExecutionId: () => executionId,
       getWorkflow: () => ({ id: workflowId, name: "Test workflow", active: false }),
       getCredentials: async () => ({ apiKey: key, apiBase }),

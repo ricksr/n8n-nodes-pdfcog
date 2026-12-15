@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * Runs every operation of the built node (dist/) against a Quick PDF Tools API and checks the
+ * Runs every operation of the built node (dist/) against a PDFCog API and checks the
  * items it returns. No n8n install is needed: a small stand-in provides the few helpers the node
  * calls, and the HTTP requests are real.
  *
- * Env: QUICKPDF_API_KEY (or QPDF_API_KEY), a key starting with qpdf_live_
- *      QUICKPDF_API_BASE (or QPDF_API_BASE), default https://api.quickpdftools.net
+ * Env: PDFCOG_API_KEY , a key starting with pdfcog_live_
+ *      PDFCOG_API_BASE , default https://api.pdfcog.com
  *
  * The run makes about 230 requests, and the conversions (HTML, URL, Markdown, Office, OCR, compress,
- * watermark, page numbers, fill form, read barcodes) need the API's worker. Set QUICKPDF_TEST_URL to a public page to also run Convert URL to PDF.
+ * watermark, page numbers, fill form, read barcodes) need the API's worker. Set PDFCOG_TEST_URL to a public page to also run Convert URL to PDF.
  * Point it at a local or staging API, or use a key on a paid tier: the Included tier allows
  * 5 requests an hour.
  */
@@ -22,13 +22,13 @@ import { bytesOf, binaryOf, createRunner, isPdf, makePdf, storedBinaryOf } from 
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-const apiKey = (process.env.QUICKPDF_API_KEY || process.env.QPDF_API_KEY || "").trim();
-const apiBase = (process.env.QUICKPDF_API_BASE || process.env.QPDF_API_BASE || "https://api.quickpdftools.net")
+const apiKey = (process.env.PDFCOG_API_KEY || "").trim();
+const apiBase = (process.env.PDFCOG_API_BASE || "https://api.pdfcog.com")
   .trim()
   .replace(/\/$/, "");
 
 if (!apiKey) {
-  console.log("test-operations: SKIP (set QUICKPDF_API_KEY, and QUICKPDF_API_BASE for a local API)");
+  console.log("test-operations: SKIP (set PDFCOG_API_KEY, and PDFCOG_API_BASE for a local API)");
   process.exit(0);
 }
 
@@ -65,7 +65,7 @@ await check("Get Info returns the page count and keeps the incoming JSON and fil
   assert.equal(item.json.info.pages, 5);
   assert.equal(item.json.info.encrypted, false);
   assert.equal(item.json.id, 7);
-  assert.equal(item.json.quickPdf.operation, "getInfo");
+  assert.equal(item.json.pdfCog.operation, "getInfo");
   assert.ok(item.binary.data, "input file is passed through");
   assert.deepEqual(item.pairedItem, { item: 0 });
 });
@@ -116,7 +116,7 @@ await check("Merge joins all incoming items into one output item", async () => {
   const out = await run({ operation: "merge" }, items);
   assert.equal(out.length, 1);
   assert.equal(out[0].binary.data.fileName, "merged.pdf");
-  assert.equal(out[0].json.quickPdf.files, 3);
+  assert.equal(out[0].json.pdfCog.files, 3);
   assert.deepEqual(out[0].pairedItem, [{ item: 0 }, { item: 1 }, { item: 2 }]);
   assert.equal(await pageCountOf(bytesOf(out[0])), 9);
 });
@@ -222,8 +222,8 @@ await check("Split can return one item per part", async () => {
   const out = await run({ operation: "split", pages: "1-2,3-5", filesOutput: "items" }, input());
   assert.equal(out.length, 2);
   assert.deepEqual(out.map((item) => item.binary.data.fileName), ["report-part-001-p1-2.pdf", "report-part-002-p3-5.pdf"]);
-  assert.deepEqual(out.map((item) => item.json.quickPdf.index), [1, 2]);
-  assert.equal(out[0].json.quickPdf.count, 2);
+  assert.deepEqual(out.map((item) => item.json.pdfCog.index), [1, 2]);
+  assert.equal(out[0].json.pdfCog.count, 2);
   assert.equal(out[0].json.id, 7);
   assert.deepEqual(out.map((item) => item.pairedItem), [{ item: 0 }, { item: 0 }]);
   assert.equal(await pageCountOf(bytesOf(out[0])), 2);
@@ -245,7 +245,7 @@ await check("One item per file with a single page still gives one item", async (
   const out = await run({ operation: "renderImage", pages: "3", dpi: 40, filesOutput: "items" }, input());
   assert.equal(out.length, 1);
   assert.equal(out[0].binary.data.fileName, "report-page-3.png");
-  assert.equal(out[0].json.quickPdf.count, 1);
+  assert.equal(out[0].json.pdfCog.count, 1);
 });
 
 await check("Merge takes every PDF field that matches a pattern, in natural order", async () => {
@@ -254,7 +254,7 @@ await check("Merge takes every PDF field that matches a pattern, in natural orde
   binary.attachment_3 = binaryOf(Buffer.from("not a pdf"), "photo.jpg", "image/jpeg");
   binary.other = binaryOf(two, "other.pdf");
   const [item] = await run({ operation: "merge", mergeSource: "fields", binaryPropertyName: "attachment_*" }, [{ json: {}, binary }]);
-  assert.equal(item.json.quickPdf.files, 3);
+  assert.equal(item.json.pdfCog.files, 3);
   const [text] = await run({ operation: "extractText" }, [{ json: {}, binary: { data: item.binary.data } }]);
   assert.match(text.json.text, /Doc1 page 1[\s\S]*Doc2 page 1[\s\S]*Doc10 page 1/);
 });
@@ -314,7 +314,7 @@ await check("Binary Property with a stray space and an empty Output Binary Prope
 await check("A bad page list fails with the API's own message", async () => {
   await assert.rejects(run({ operation: "extractPages", pages: "abc" }, input()), (error) => {
     assert.equal(error.httpCode, "400");
-    assert.doesNotMatch(error.message, /Quick PDF API error/);
+    assert.doesNotMatch(error.message, /PDFCog API error/);
     return true;
   });
 });
@@ -337,7 +337,7 @@ await check("A file that is not a PDF fails with the API's message", async () =>
 });
 
 await check("A wrong API key fails with a hint about the credential", async () => {
-  await assert.rejects(run({ operation: "getInfo" }, input(), { key: "qpdf_live_wrong" }), (error) => {
+  await assert.rejects(run({ operation: "getInfo" }, input(), { key: "pdfcog_live_wrong" }), (error) => {
     assert.equal(error.httpCode, "401");
     assert.match(error.description, /credential/);
     return true;
@@ -415,7 +415,7 @@ await check("Convert HTML to PDF prints the HTML and keeps the incoming JSON", a
   assert.equal(item.binary.data.fileName, "invoice-1042.pdf");
   assert.equal(item.binary.data.mimeType, "application/pdf");
   assert.equal(item.json.id, 7);
-  assert.equal(item.json.quickPdf.operation, "convertHtml");
+  assert.equal(item.json.pdfCog.operation, "convertHtml");
   assert.deepEqual(item.pairedItem, { item: 0 });
   assert.match(await textOf(bytesOf(item)), /Invoice 1042[\s\S]*318\.50/);
 });
@@ -478,7 +478,7 @@ await check("Convert URL to PDF refuses a private address with a clear message",
   });
 });
 
-const publicUrl = (process.env.QUICKPDF_TEST_URL || "").trim();
+const publicUrl = (process.env.PDFCOG_TEST_URL || "").trim();
 if (publicUrl) {
   await check(`Convert URL to PDF prints ${publicUrl}`, async () => {
     const [item] = await run({ operation: "convertUrl", url: publicUrl, outputFileName: "page" }, [{ json: {} }]);
@@ -486,7 +486,7 @@ if (publicUrl) {
     assert.ok(isPdf(bytesOf(item)));
   });
 } else {
-  console.log("  skip Convert URL to PDF on a public page (set QUICKPDF_TEST_URL)");
+  console.log("  skip Convert URL to PDF on a public page (set PDFCOG_TEST_URL)");
 }
 
 await check("Convert Office File to PDF turns a Word file into a PDF named after it", async () => {
@@ -520,7 +520,7 @@ await check("Convert Office File to PDF says which files it takes when given som
 await check("Convert Image to PDF puts one image on one page", async () => {
   const [item] = await run({ operation: "convertImage" }, [{ json: { id: 7 }, binary: { data: binaryOf(fixture("sample.jpg"), "receipt.jpg", "image/jpeg") } }]);
   assert.equal(item.binary.data.fileName, "receipt.pdf");
-  assert.equal(item.json.quickPdf.files, 1);
+  assert.equal(item.json.pdfCog.files, 1);
   assert.equal(item.json.id, 7);
   assert.equal(await pageCountOf(bytesOf(item)), 1);
 });
@@ -535,7 +535,7 @@ await check("Convert Image to PDF joins several fields of one item, one page eac
     [{ json: {}, binary }],
   );
   assert.equal(item.binary.pdf.fileName, "a.pdf", "named after the first image in natural order");
-  assert.equal(item.json.quickPdf.files, 2);
+  assert.equal(item.json.pdfCog.files, 2);
   assert.equal(await pageCountOf(bytesOf(item, "pdf")), 2);
   assert.ok(item.binary.scan_1 && item.binary.scan_2, "input fields are kept");
 });
@@ -570,9 +570,9 @@ await check("Compress makes a PDF of a photo much smaller and reports the saving
   const out = bytesOf(item);
   assert.equal(item.binary.data.fileName, "photo-compressed.pdf");
   assert.equal(item.json.id, 7);
-  assert.equal(item.json.quickPdf.originalBytes, photoPdf.length);
-  assert.equal(item.json.quickPdf.bytes, out.length);
-  assert.ok(item.json.quickPdf.savedPercent >= 30, `saved ${item.json.quickPdf.savedPercent}%`);
+  assert.equal(item.json.pdfCog.originalBytes, photoPdf.length);
+  assert.equal(item.json.pdfCog.bytes, out.length);
+  assert.ok(item.json.pdfCog.savedPercent >= 30, `saved ${item.json.pdfCog.savedPercent}%`);
   assert.ok(out.length < photoPdf.length * 0.7);
   assert.equal(await pageCountOf(out), 1);
 });
@@ -784,7 +784,7 @@ const isPng = (buffer) => buffer.subarray(1, 4).toString("latin1") === "PNG";
 
 let qrPng;
 await check("Make Barcode makes a QR code as PNG without any input file", async () => {
-  const [item] = await run({ operation: "makeBarcode", barcodeText: "https://quickpdftools.net/invoice/1042" }, [{ json: { invoice: 1042 } }]);
+  const [item] = await run({ operation: "makeBarcode", barcodeText: "https://example.com/invoice/1042" }, [{ json: { invoice: 1042 } }]);
   assert.equal(item.binary.data.fileName, "barcode.png");
   assert.equal(item.binary.data.mimeType, "image/png");
   assert.equal(item.json.invoice, 1042);
@@ -823,14 +823,14 @@ await check("Round trip: Make Barcode, then Read Barcodes gives the same text, f
   assert.ok(qrPng, "needs the QR code from an earlier check");
   const [fromImage] = await run({ operation: "readBarcodes", readBarcodeOptions: { types: ["qrcode"] } }, [{ json: {}, binary: { data: binaryOf(qrPng, "qr.png", "image/png") } }]);
   assert.equal(fromImage.json.count, 1);
-  assert.equal(fromImage.json.barcodes[0].text, "https://quickpdftools.net/invoice/1042");
+  assert.equal(fromImage.json.barcodes[0].text, "https://example.com/invoice/1042");
   assert.equal(fromImage.json.unit, "px");
   const [asPdf] = await run({ operation: "convertImage", imagePageSize: "a4", imageMargin: 72 }, [{ json: {}, binary: { data: binaryOf(qrPng, "qr.png", "image/png") } }]);
   const twoPages = await run({ operation: "merge" }, [{ json: {}, binary: { data: asPdf.binary.data } }, { json: {}, binary: { data: binaryOf(two, "b.pdf") } }]);
   const [fromPdf] = await run({ operation: "readBarcodes", readBarcodeOptions: { pages: "1-2", dpi: 150 } }, [{ json: { id: 9 }, binary: { data: twoPages[0].binary.data } }]);
   assert.equal(fromPdf.json.count, 1);
   assert.equal(fromPdf.json.barcodes[0].page, 1);
-  assert.equal(fromPdf.json.barcodes[0].text, "https://quickpdftools.net/invoice/1042");
+  assert.equal(fromPdf.json.barcodes[0].text, "https://example.com/invoice/1042");
   assert.equal(fromPdf.json.id, 9);
 });
 
@@ -843,7 +843,7 @@ await check("Read Barcodes splits into one item per barcode, and finds nothing o
   const [both] = await run({ operation: "merge" }, codes);
   const out = await run({ operation: "readBarcodes", splitIntoItems: true }, [{ json: {}, binary: { data: both.binary.data } }]);
   assert.deepEqual(out.map((item) => [item.json.page, item.json.text]), [[1, "FIRST-1"], [2, "SECOND-2"]]);
-  assert.deepEqual(out.map((item) => item.json.quickPdf.count), [2, 2]);
+  assert.deepEqual(out.map((item) => item.json.pdfCog.count), [2, 2]);
   const [none] = await run({ operation: "readBarcodes" }, input());
   assert.equal(none.json.count, 0);
   assert.deepEqual(await run({ operation: "readBarcodes", splitIntoItems: true }, input()), []);
@@ -857,7 +857,7 @@ await check("Idempotency: Retry On Fail after a lost answer gets the first attem
   await assert.rejects(run(parameters, input(), { executionId, dropResponse: (call) => call.method === "POST" }), /socket hang up|closed unexpectedly/);
   // n8n runs the node again in the same execution: same key, same body.
   const [retry] = await run(parameters, input(), { executionId });
-  assert.equal(retry.json.quickPdf.replayed, true, "answered from the first attempt");
+  assert.equal(retry.json.pdfCog.replayed, true, "answered from the first attempt");
   assert.equal(await pageCountOf(bytesOf(retry)), 5);
   const posts = log().slice(before).filter((call) => call.method === "POST" && call.url.endsWith("/watermark"));
   assert.equal(posts.length, 2);
@@ -866,7 +866,7 @@ await check("Idempotency: Retry On Fail after a lost answer gets the first attem
   assert.equal(posts[1].responseHeaders["idempotent-replayed"], "true");
   // Another execution is a new request with a new key.
   const [next] = await run(parameters, input());
-  assert.equal(next.json.quickPdf.replayed, undefined);
+  assert.equal(next.json.pdfCog.replayed, undefined);
   assert.notEqual(log().filter((call) => call.method === "POST").at(-1).headers["Idempotency-Key"], posts[0].headers["Idempotency-Key"]);
 });
 
@@ -874,7 +874,7 @@ await check("Idempotency: an operation that answers at once is run again on a re
   const executionId = `retry-sync-${process.pid}-${Date.now()}`;
   await assert.rejects(run({ operation: "getFormFields" }, formInput(), { executionId, dropResponse: (call) => call.method === "POST" }), /socket hang up|closed unexpectedly/);
   const [retry] = await run({ operation: "getFormFields" }, formInput(), { executionId });
-  assert.equal(retry.json.quickPdf.replayed, true);
+  assert.equal(retry.json.pdfCog.replayed, true);
   assert.equal(retry.json.count, 4);
 });
 
@@ -892,11 +892,11 @@ await check("Idempotency: a repeat after the first result was already fetched ru
   const viaJob = calls.some((call) => call.url.includes("/api/v1/jobs/"));
   const posts = calls.filter((call) => call.method === "POST");
   if (viaJob) {
-    assert.equal(again.json.quickPdf.replayed, undefined);
+    assert.equal(again.json.pdfCog.replayed, undefined);
     assert.ok(posts.some((call) => call.status === 410), "the repeat was told the job is gone");
     assert.notEqual(posts.at(-1).headers["Idempotency-Key"], posts[0].headers["Idempotency-Key"], "and sent with a renewed key");
   } else {
-    assert.equal(again.json.quickPdf.replayed, true);
+    assert.equal(again.json.pdfCog.replayed, true);
     assert.deepEqual(bytesOf(again), bytesOf(first));
   }
 });
@@ -912,7 +912,7 @@ await check("Idempotency: a custom key used for a different request is refused w
   });
   // Turned off, the same request runs again as a new one.
   const [fresh] = await run({ operation: "watermark", watermarkText: "TWO", watermarkOptions: { sendIdempotencyKey: false } }, input());
-  assert.equal(fresh.json.quickPdf.replayed, undefined);
+  assert.equal(fresh.json.pdfCog.replayed, undefined);
   assert.equal(log().at(-1).method === "POST" ? log().at(-1).headers["Idempotency-Key"] : undefined, undefined);
 });
 

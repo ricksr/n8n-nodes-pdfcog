@@ -22,13 +22,13 @@ if (build.status !== 0) process.exit(build.status ?? 1);
 console.log("\nn8n-local: starting Docker (package mounted as custom extension)…");
 console.log("  URL: http://localhost:5678");
 console.log("  Import: workflows/demo-verification.json");
-console.log("  Create credential Quick PDF Tools API + run Test workflow\n");
+console.log("  Create credential PDFCog API + run Test workflow\n");
 
 const up = spawnSync("docker", ["compose", "-f", composeFile, "up"], {
   cwd: root,
   stdio: "inherit",
   shell: false,
-  env: { ...process.env, N8N_NODES_QUICKPDF_ROOT: root },
+  env: { ...process.env, N8N_NODES_PDFCOG_ROOT: root },
 });
 
 process.exit(up.status ?? 1);

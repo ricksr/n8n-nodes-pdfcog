@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const composeFile = path.join(root, "docker-compose.n8n.yml");
-const container = "n8n-nodes-quickpdf-n8n-1";
+const container = "n8n-nodes-pdfcog-n8n-1";
 
 function docker(...args) {
   return spawnSync("docker", args, { encoding: "utf8" });
@@ -40,7 +40,7 @@ docker(
   container,
   "sh",
   "-c",
-  "mkdir -p /home/node/.n8n/nodes && cd /home/node/.n8n/nodes && npm install /custom/n8n-nodes-quickpdf --ignore-scripts --omit=dev",
+  "mkdir -p /home/node/.n8n/nodes && cd /home/node/.n8n/nodes && npm install /custom/n8n-nodes-pdfcog --ignore-scripts --omit=dev",
 );
 
 const imp = docker("exec", container, "n8n", "import:workflow", "--input=/tmp/demo-import.json");
@@ -51,11 +51,11 @@ if (imp.status !== 0) process.exit(imp.status ?? 1);
 fs.unlinkSync(importPath);
 
 console.log("\nn8n:bootstrap — workflow imported. Open http://localhost:5678/workflows");
-console.log("  1. Open «Quick PDF Tools — Demo for Creator Portal»");
-console.log("  2. Credentials → Quick PDF Tools API → Test → attach on Quick PDF node");
+console.log("  1. Open «PDFCog — Demo for Creator Portal»");
+console.log("  2. Credentials → PDFCog API → Test → attach on PDFCog node");
 console.log("  3. Test workflow\n");
 
-if (process.env.QPDF_API_KEY || process.env.QUICKPDF_API_KEY) {
+if (process.env.QPDF_API_KEY || process.env.PDFCOG_API_KEY) {
   const seed = spawnSync("node", ["scripts/n8n-seed-credential.mjs"], { cwd: root, stdio: "inherit", env: process.env });
   if (seed.status !== 0) process.exit(seed.status ?? 1);
 } else {

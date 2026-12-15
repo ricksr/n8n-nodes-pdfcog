@@ -1,5 +1,5 @@
 {
-  "name": "Quick PDF Tools: invoice PDF from an HTML template",
+  "name": "PDFCog: invoice PDF from an HTML template",
   "nodes": [
     {
       "parameters": {},
@@ -70,9 +70,9 @@
         "outputFileName": "=invoice-{{ $json.number }}",
         "outputBinaryPropertyName": "data"
       },
-      "id": "quickpdf-html",
+      "id": "pdfcog-html",
       "name": "Convert HTML to PDF",
-      "type": "n8n-nodes-quickpdf.quickPdf",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         480,
@@ -81,9 +81,9 @@
       "notesInFlow": true,
       "notes": "One PDF per incoming item, named invoice-<number>.pdf.",
       "credentials": {
-        "quickPdfApi": {
+        "pdfCogApi": {
           "id": "REPLACE_ME",
-          "name": "Quick PDF Tools API"
+          "name": "PDFCog API"
         }
       }
     },
@@ -95,9 +95,9 @@
         "password": "change-me",
         "outputBinaryPropertyName": "data"
       },
-      "id": "quickpdf-protect",
+      "id": "pdfcog-protect",
       "name": "Protect",
-      "type": "n8n-nodes-quickpdf.quickPdf",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         720,
@@ -106,9 +106,9 @@
       "notesInFlow": true,
       "notes": "Optional. Remove this node to send the invoice without a password.",
       "credentials": {
-        "quickPdfApi": {
+        "pdfCogApi": {
           "id": "REPLACE_ME",
-          "name": "Quick PDF Tools API"
+          "name": "PDFCog API"
         }
       }
     }

@@ -161,8 +161,8 @@ const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
 /** The 15 symbologies Make Barcode draws, and the ones it draws in two dimensions (no bar height, no text line). */
 const MATRIX_BARCODES = ["qrcode", "datamatrix", "pdf417", "azteccode"];
 
-const KEYS_URL = "https://quickpdftools.net/developers/?utm_source=n8n&utm_medium=node&utm_campaign=error#keys";
-const PLANS_URL = "https://quickpdftools.net/plans/?utm_source=n8n&utm_medium=node&utm_campaign=error";
+const KEYS_URL = "https://pdfcog.com/dashboard/?utm_source=n8n&utm_medium=node&utm_campaign=error#keys";
+const PLANS_URL = "https://pdfcog.com/pricing/?utm_source=n8n&utm_medium=node&utm_campaign=error";
 
 /** HTTP status of a failed request, whichever shape the n8n helper threw. */
 function httpStatusOf(error: unknown): number {
@@ -225,7 +225,7 @@ function normalizeApiBase(raw: unknown): string {
     .trim()
     .replace(/\/+$/, "")
     .replace(/\/api\/v1$/i, "");
-  return base || "https://api.quickpdftools.net";
+  return base || "https://api.pdfcog.com";
 }
 
 /**
@@ -406,7 +406,7 @@ function describeFailure(statusCode: number, code: string, operation?: PdfOperat
     return `This account has used its hourly or daily request allowance. Wait for the window to reset, or move to a higher tier at ${PLANS_URL}`;
   }
   if (statusCode === 401) {
-    return `The API key was not accepted. Check the Quick PDF Tools credential, or create a key at ${KEYS_URL}`;
+    return `The API key was not accepted. Check the PDFCog credential, or create a key at ${KEYS_URL}`;
   }
   if (statusCode === 403 && code === "forbidden_scope") {
     return `This API key is not allowed to run this operation. Create a new key at ${KEYS_URL}`;
@@ -438,24 +438,24 @@ const SEND_IDEMPOTENCY_KEY_OPTION: INodeProperties = {
     "Whether to send an Idempotency-Key header, so that a retry of the same item (Retry On Fail, a dropped connection) gets the first attempt's result instead of running and being charged twice",
 };
 
-export class QuickPdf implements INodeType {
+export class PdfCog implements INodeType {
   description: INodeTypeDescription = {
-    displayName: "Quick PDF Tools",
-    name: "quickPdf",
+    displayName: "PDFCog",
+    name: "pdfCog",
     icon: {
-      light: "file:quickpdf.svg",
-      dark: "file:quickpdf.dark.svg",
+      light: "file:pdfcog.svg",
+      dark: "file:pdfcog.dark.svg",
     },
     group: ["transform"],
     version: [1],
     subtitle: '={{$parameter["operation"]}}',
     description:
       "Convert HTML, web pages, Markdown, Office files and images to PDF, watermark, number pages, fill forms, make and read barcodes, compress, OCR, merge, split, unlock and protect PDFs. Works on n8n Cloud.",
-    defaults: { name: "Quick PDF" },
+    defaults: { name: "PDFCog" },
     usableAsTool: true,
     inputs: [NodeConnectionType.Main],
     outputs: [NodeConnectionType.Main],
-    credentials: [{ name: "quickPdfApi", required: true }],
+    credentials: [{ name: "pdfCogApi", required: true }],
     properties: [
       {
         displayName: "Resource",
@@ -466,7 +466,7 @@ export class QuickPdf implements INodeType {
           {
             name: "Document",
             value: "document",
-            description: "PDF file operations via Quick PDF Tools API",
+            description: "PDF file operations via PDFCog API",
           },
         ],
         default: "document",
@@ -1808,7 +1808,7 @@ export class QuickPdf implements INodeType {
     const items = this.getInputData();
     const returnData: INodeExecutionData[] = [];
 
-    const credentials = await this.getCredentials("quickPdfApi");
+    const credentials = await this.getCredentials("pdfCogApi");
     const apiBase = normalizeApiBase(credentials.apiBase);
 
     /**
@@ -1879,7 +1879,7 @@ export class QuickPdf implements INodeType {
         executionId = "";
       }
       if (!executionId) return undefined;
-      const parts = ["quickpdf-n8n-v1", workflowId, executionId, this.getNode().name, scope, operation, await formFingerprint(form)];
+      const parts = ["pdfcog-n8n-v1", workflowId, executionId, this.getNode().name, scope, operation, await formFingerprint(form)];
       if (attempt) parts.push(`renew-${attempt}`);
       return `n8n-${createHash("sha256").update(parts.join("\n")).digest("hex")}`;
     };
@@ -1894,7 +1894,7 @@ export class QuickPdf implements INodeType {
             : undefined;
 
       const send = async () => {
-        const answer = await this.helpers.httpRequestWithAuthentication.call(this, "quickPdfApi", {
+        const answer = await this.helpers.httpRequestWithAuthentication.call(this, "pdfCogApi", {
           method: "POST",
           url: `${apiBase}/api/v1/pdf/${OPERATIONS[operation].path}`,
           body: form,
@@ -1969,13 +1969,13 @@ export class QuickPdf implements INodeType {
             });
           }
           await sleep(JOB_POLL_MS);
-          job = (await this.helpers.httpRequestWithAuthentication.call(this, "quickPdfApi", {
+          job = (await this.helpers.httpRequestWithAuthentication.call(this, "pdfCogApi", {
             method: "GET",
             url: `${apiBase}${String(job.statusUrl)}`,
             json: true,
           })) as IDataObject;
         }
-        const fetched = await this.helpers.httpRequestWithAuthentication.call(this, "quickPdfApi", {
+        const fetched = await this.helpers.httpRequestWithAuthentication.call(this, "pdfCogApi", {
           method: "GET",
           url: `${apiBase}${String(job.resultUrl)}`,
           encoding: "arraybuffer",
@@ -1999,7 +1999,7 @@ export class QuickPdf implements INodeType {
       const expectsJson = result === "info" || result === "text" || result === "json";
 
       if (statusCode >= 400 || (contentType.includes("application/json") && !expectsJson)) {
-        let message = `Quick PDF API error (${statusCode || "unknown"})`;
+        let message = `PDFCog API error (${statusCode || "unknown"})`;
         let code = "";
         try {
           const parsed = JSON.parse(body.toString("utf8")) as { error?: string; code?: string };
@@ -2008,11 +2008,11 @@ export class QuickPdf implements INodeType {
         } catch {
           /* non-JSON body */
         }
-        if (code === "server_busy") message = "Quick PDF Tools is busy right now";
+        if (code === "server_busy") message = "PDFCog is busy right now";
         else if (code === "too_many_jobs") message = "Too many conversions are running for this account";
         else if (code === "idempotency_in_progress") message = "An earlier attempt of this request is still running";
         else if (code === "idempotency_mismatch") message = "This idempotency key was already used for a different request";
-        else if (statusCode === 429) message = "Quick PDF Tools request limit reached";
+        else if (statusCode === 429) message = "PDFCog request limit reached";
         if (code === "missing_file") message = "The input file is empty";
         throw new NodeApiError(this.getNode(), { message, code } as JsonObject, {
           message,
@@ -2055,13 +2055,13 @@ export class QuickPdf implements INodeType {
       if (spec.result === "json") {
         const parsed = JSON.parse(result.body.toString("utf8")) as IDataObject;
         if (!separateFiles) {
-          return [{ json: { ...source.json, ...parsed, quickPdf: meta }, binary: source.binary, pairedItem }];
+          return [{ json: { ...source.json, ...parsed, pdfCog: meta }, binary: source.binary, pairedItem }];
         }
         // One item per form field or per barcode, each with the file it came from.
         const list = (operation === "getFormFields" ? parsed.fields : parsed.barcodes) as IDataObject[] | undefined;
         const entries = Array.isArray(list) ? list : [];
         return entries.map((entry, index) => ({
-          json: { ...entry, quickPdf: { ...meta, index: index + 1, count: entries.length } },
+          json: { ...entry, pdfCog: { ...meta, index: index + 1, count: entries.length } },
           binary: source.binary,
           pairedItem,
         }));
@@ -2076,7 +2076,7 @@ export class QuickPdf implements INodeType {
         meta.mimeType = mimeType;
         return [
           {
-            json: { ...source.json, quickPdf: meta },
+            json: { ...source.json, pdfCog: meta },
             binary: {
               ...(source.binary || {}),
               [outputField]: await this.helpers.prepareBinaryData(result.body, fileName, mimeType),
@@ -2088,18 +2088,18 @@ export class QuickPdf implements INodeType {
 
       if (spec.result === "info") {
         const info = JSON.parse(result.body.toString("utf8")) as IDataObject;
-        return [{ json: { ...source.json, info, quickPdf: meta }, binary: source.binary, pairedItem }];
+        return [{ json: { ...source.json, info, pdfCog: meta }, binary: source.binary, pairedItem }];
       }
 
       if (spec.result === "text") {
         if (result.contentType.includes("application/json")) {
           const parsed = JSON.parse(result.body.toString("utf8")) as IDataObject;
-          return [{ json: { ...source.json, ...parsed, quickPdf: meta }, binary: source.binary, pairedItem }];
+          return [{ json: { ...source.json, ...parsed, pdfCog: meta }, binary: source.binary, pairedItem }];
         }
         const text = result.body.toString("utf8");
         return [
           {
-            json: { ...source.json, text, textFound: /\S/.test(text), quickPdf: meta },
+            json: { ...source.json, text, textFound: /\S/.test(text), pdfCog: meta },
             binary: source.binary,
             pairedItem,
           },
@@ -2123,7 +2123,7 @@ export class QuickPdf implements INodeType {
             separate.push({
               json: {
                 ...source.json,
-                quickPdf: {
+                pdfCog: {
                   ...meta,
                   bytes: file.data.length,
                   fileName: partName,
@@ -2162,7 +2162,7 @@ export class QuickPdf implements INodeType {
       }
       return [
         {
-          json: { ...source.json, quickPdf: meta },
+          json: { ...source.json, pdfCog: meta },
           binary: {
             ...(source.binary || {}),
             [outputField]: await this.helpers.prepareBinaryData(result.body, fileName, mimeType),
@@ -2176,7 +2176,7 @@ export class QuickPdf implements INodeType {
       if (error instanceof NodeApiError || error instanceof NodeOperationError) throw error;
       if (httpStatusOf(error) === 429) {
         throw new NodeApiError(this.getNode(), error as JsonObject, {
-          message: "Quick PDF Tools request limit reached",
+          message: "PDFCog request limit reached",
           description: describeFailure(429, ""),
           httpCode: "429",
         });

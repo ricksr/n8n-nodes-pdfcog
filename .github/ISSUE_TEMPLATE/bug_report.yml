@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for the report. Please do not attach confidential PDFs and never paste an API key.
-        Account, billing and API questions go to https://quickpdftools.net/contact.html.
+        Account, billing and API questions go to https://pdfcog.com/contact/.
   - type: dropdown
     id: operation
     attributes:
@@ -43,7 +43,7 @@ body:
   - type: input
     id: package-version
     attributes:
-      label: Version of n8n-nodes-quickpdf
+      label: Version of n8n-nodes-pdfcog
       placeholder: "0.2.0"
     validations:
       required: true

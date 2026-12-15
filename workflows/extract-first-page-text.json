@@ -1,5 +1,5 @@
 {
-  "name": "Quick PDF Tools: page count, first page and its text",
+  "name": "PDFCog: page count, first page and its text",
   "nodes": [
     {
       "parameters": {},
@@ -11,7 +11,7 @@
     },
     {
       "parameters": {
-        "url": "https://quickpdftools.net/developers/oss/fixtures/five-pages.pdf",
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/five-pages.pdf",
         "options": {
           "response": {
             "response": {
@@ -35,17 +35,17 @@
         "operation": "getInfo",
         "binaryPropertyName": "data"
       },
-      "id": "quickpdf-info",
+      "id": "pdfcog-info",
       "name": "Get Info",
-      "type": "n8n-nodes-quickpdf.quickPdf",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [480, 300],
       "notesInFlow": true,
       "notes": "Adds json.info (pages, encrypted, pageSizes). The file passes through.",
       "credentials": {
-        "quickPdfApi": {
+        "pdfCogApi": {
           "id": "REPLACE_ME",
-          "name": "Quick PDF Tools API"
+          "name": "PDFCog API"
         }
       }
     },
@@ -57,17 +57,17 @@
         "pages": "1",
         "outputBinaryPropertyName": "data"
       },
-      "id": "quickpdf-extract-pages",
+      "id": "pdfcog-extract-pages",
       "name": "Extract Pages",
-      "type": "n8n-nodes-quickpdf.quickPdf",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [720, 300],
       "notesInFlow": true,
       "notes": "Keeps page 1 only.",
       "credentials": {
-        "quickPdfApi": {
+        "pdfCogApi": {
           "id": "REPLACE_ME",
-          "name": "Quick PDF Tools API"
+          "name": "PDFCog API"
         }
       }
     },
@@ -80,17 +80,17 @@
         "textFormat": "text",
         "keepLayout": false
       },
-      "id": "quickpdf-extract-text",
+      "id": "pdfcog-extract-text",
       "name": "Extract Text",
-      "type": "n8n-nodes-quickpdf.quickPdf",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [960, 300],
       "notesInFlow": true,
       "notes": "Adds json.text. Use it in an AI node, an If node or a database row.",
       "credentials": {
-        "quickPdfApi": {
+        "pdfCogApi": {
           "id": "REPLACE_ME",
-          "name": "Quick PDF Tools API"
+          "name": "PDFCog API"
         }
       }
     }

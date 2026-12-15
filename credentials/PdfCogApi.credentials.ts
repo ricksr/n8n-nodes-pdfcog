@@ -1,18 +1,18 @@
 import type { ICredentialTestRequest, ICredentialType, INodeProperties } from "n8n-workflow";
 
-export class QuickPdfApi implements ICredentialType {
-  name = "quickPdfApi";
+export class PdfCogApi implements ICredentialType {
+  name = "pdfCogApi";
 
-  displayName = "Quick PDF Tools API";
+  displayName = "PDFCog API";
 
-  documentationUrl = "https://quickpdftools.net/developers/n8n/?utm_source=n8n&utm_medium=node&utm_campaign=credential";
+  documentationUrl = "https://pdfcog.com/integrations/n8n/?utm_source=n8n&utm_medium=node&utm_campaign=credential";
 
   icon = {
-    light: "file:quickpdf.svg",
-    dark: "file:quickpdf.svg",
+    light: "file:pdfcog.svg",
+    dark: "file:pdfcog.svg",
   } as const;
 
-  supportedNodes = ["n8n-nodes-quickpdf.quickPdf"];
+  supportedNodes = ["n8n-nodes-pdfcog.pdfCog"];
 
   properties: INodeProperties[] = [
     {
@@ -23,15 +23,15 @@ export class QuickPdfApi implements ICredentialType {
       default: "",
       required: true,
       description:
-        'Key starting with qpdf_live_. Create one at <a href="https://quickpdftools.net/developers/?utm_source=n8n&utm_medium=node&utm_campaign=credential#keys" target="_blank">quickpdftools.net/developers</a>.',
+        'Key starting with pdfcog_live_. Create one at <a href="https://pdfcog.com/dashboard/?utm_source=n8n&utm_medium=node&utm_campaign=credential#keys" target="_blank">pdfcogtools.net/developers</a>.',
     },
     {
       displayName: "API Base URL",
       name: "apiBase",
       type: "string",
-      default: "https://api.quickpdftools.net",
+      default: "https://api.pdfcog.com",
       required: true,
-      description: "Leave as is unless Quick PDF Tools support gave you a different address",
+      description: "Leave as is unless PDFCog support gave you a different address",
     },
   ];
 

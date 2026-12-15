@@ -19,7 +19,7 @@ const problems = [];
 for (const rel of [...(n8n.nodes || []), ...(n8n.credentials || [])]) {
   if (!fs.existsSync(path.join(root, rel))) problems.push(`missing: ${rel}`);
 }
-for (const rel of ["dist/nodes/QuickPdf/quickpdf.svg", "dist/nodes/QuickPdf/quickpdf.dark.svg", "dist/nodes/QuickPdf/QuickPdf.node.json"]) {
+for (const rel of ["dist/nodes/PdfCog/pdfcog.svg", "dist/nodes/PdfCog/pdfcog.dark.svg", "dist/nodes/PdfCog/PdfCog.node.json"]) {
   if (!fs.existsSync(path.join(root, rel))) problems.push(`missing: ${rel}`);
 }
 
@@ -58,8 +58,8 @@ const EXPECTED_OPERATIONS = [
 ];
 
 if (!problems.length) {
-  const { QuickPdf } = require(path.join(root, "dist/nodes/QuickPdf/QuickPdf.node.js"));
-  const { properties } = new QuickPdf().description;
+  const { PdfCog } = require(path.join(root, "dist/nodes/PdfCog/PdfCog.node.js"));
+  const { properties } = new PdfCog().description;
   const operation = properties.find((property) => property.name === "operation");
   const offered = (operation?.options || []).map((option) => option.value).sort();
   if (JSON.stringify(offered) !== JSON.stringify(EXPECTED_OPERATIONS)) {
@@ -77,13 +77,13 @@ if (!problems.length) {
   if (!operation?.required || !properties.some((property) => property.name === "resource")) {
     problems.push("the node must keep the Resource and required Operation parameters");
   }
-  const { QuickPdfApi } = require(path.join(root, "dist/credentials/QuickPdfApi.credentials.js"));
-  if (new QuickPdfApi().name !== "quickPdfApi") problems.push("credential name changed; saved credentials would stop matching");
+  const { PdfCogApi } = require(path.join(root, "dist/credentials/PdfCogApi.credentials.js"));
+  if (new PdfCogApi().name !== "pdfCogApi") problems.push("credential name changed; saved credentials would stop matching");
 }
 
 if (problems.length) {
-  for (const problem of problems) console.error("n8n-nodes-quickpdf:", problem);
+  for (const problem of problems) console.error("n8n-nodes-pdfcog:", problem);
   process.exit(1);
 }
 
-console.log("n8n-nodes-quickpdf: build OK", pkg.version);
+console.log("n8n-nodes-pdfcog: build OK", pkg.version);

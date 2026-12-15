@@ -1,6 +1,6 @@
 {
-  "name": "n8n-nodes-quickpdf",
-  "version": "0.4.0",
+  "name": "n8n-nodes-pdfcog",
+  "version": "0.1.0",
   "description": "Verified n8n community node for PDFs: convert HTML, web pages, Markdown, Office files and images to PDF, add watermarks and page numbers, fill PDF forms, make and read barcodes and QR codes, compress, OCR, merge, split, rotate, extract pages and text, unlock, protect and repair. Works on n8n Cloud, nothing to install on the host.",
   "keywords": [
     "n8n-community-node-package",
@@ -47,21 +47,24 @@
     "qr-code-reader",
     "automation",
     "workflow",
-    "quickpdftools"
+    "pdfcogtools",
+    "pdfcog",
+    "pdf-template",
+    "handlebars-pdf"
   ],
   "license": "MIT",
-  "homepage": "https://quickpdftools.net/developers/n8n/",
+  "homepage": "https://pdfcog.com/integrations/n8n/",
   "author": {
-    "name": "Quick PDF Tools",
+    "name": "PDFCog",
     "email": "sutirtharej@gmail.com",
-    "url": "https://quickpdftools.net"
+    "url": "https://pdfcog.com"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ricksr/n8n-nodes-quickpdf.git"
+    "url": "git+https://github.com/ricksr/n8n-nodes-pdfcog.git"
   },
   "bugs": {
-    "url": "https://github.com/ricksr/n8n-nodes-quickpdf/issues"
+    "url": "https://github.com/ricksr/n8n-nodes-pdfcog/issues"
   },
   "main": "index.js",
   "scripts": {
@@ -77,7 +80,8 @@
     "n8n:seed": "node scripts/n8n-seed-credential.mjs",
     "test:operations": "node scripts/test-operations.mjs",
     "scan": "npx --yes @n8n/scan-community-package .",
-    "test:jobs": "node scripts/test-jobs.mjs"
+    "test:jobs": "node scripts/test-jobs.mjs",
+    "test:local": "node scripts/local-api.mjs -- node scripts/test-operations.mjs"
   },
   "files": [
     "dist"
@@ -86,10 +90,10 @@
     "n8nNodesApiVersion": 1,
     "strict": true,
     "credentials": [
-      "dist/credentials/QuickPdfApi.credentials.js"
+      "dist/credentials/PdfCogApi.credentials.js"
     ],
     "nodes": [
-      "dist/nodes/QuickPdf/QuickPdf.node.js"
+      "dist/nodes/PdfCog/PdfCog.node.js"
     ]
   },
   "devDependencies": {

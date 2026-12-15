@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `n8n-nodes-quickpdf` are listed here. Versions follow [semantic versioning](https://semver.org/).
+All notable changes to `n8n-nodes-pdfcog` are listed here. Versions follow [semantic versioning](https://semver.org/).
 
 ## 0.4.0 (2026-12-15)
 
@@ -14,7 +14,7 @@ Six new operations for the documents a workflow sends out, and safe retries. Wor
 - **Fill Form**: values from a field list (with a Checked switch, so checkboxes are sent as true or false) or from a JSON object that an expression can build; Flatten, and Strict to refuse or skip names the form does not have. A misspelt name is answered with the closest real one.
 - **Make Barcode**: QR Code and 14 other symbologies (Data Matrix, PDF417, Aztec, Code 128, Code 39, Code 93, EAN-13, EAN-8, UPC-A, UPC-E, ITF-14, Interleaved 2 of 5, GS1-128, Codabar) as PNG, SVG or PDF, with no input file. Scale, quiet zone, bar height and text line for 1D codes, error correction for QR codes, colours, a transparent background and the file name.
 - **Read Barcodes**: the barcodes and QR codes in a PDF (up to 20 pages) or a PNG or JPEG image, with their page, type, text and position, as one item or one item per barcode. Filter by type; pages and resolution for PDFs.
-- **Idempotency keys.** Every request carries an `Idempotency-Key` made from the execution, the node, the item, the operation and the request itself. Retry On Fail, and a retry after a dropped connection, get the first attempt's result instead of a second job or a second charge. Additional Options on every operation turn it off or set a custom key. The node waits when an earlier attempt is still running (409), says clearly when a custom key was used for a different request (422), and makes a new key when the first attempt's job has expired. Answers from an earlier attempt carry `json.quickPdf.replayed: true`.
+- **Idempotency keys.** Every request carries an `Idempotency-Key` made from the execution, the node, the item, the operation and the request itself. Retry On Fail, and a retry after a dropped connection, get the first attempt's result instead of a second job or a second charge. Additional Options on every operation turn it off or set a custom key. The node waits when an earlier attempt is still running (409), says clearly when a custom key was used for a different request (422), and makes a new key when the first attempt's job has expired. Answers from an earlier attempt carry `json.pdfCog.replayed: true`.
 - Two importable workflows: [Stamp and number a contract](./workflows/stamp-and-number-a-contract.json) and [Fill a form and stamp a QR code on it](./workflows/fill-form-and-attach-qr-code.json), and the sample form `fixtures/form.pdf`.
 - `npm run test:jobs` reads every form the node sends and checks the fields of each new operation, the idempotency header and the 409, 410 and 422 answers (34 checks). `npm run test:operations` covers the new operations against a real API, including the round trips Make Barcode → Read Barcodes and Get Form Fields → Fill Form → Get Form Fields (78 checks).
 
@@ -32,7 +32,7 @@ Seven new operations: the node now makes PDFs as well as changing them. Workflow
 - **Convert HTML to PDF**, **Convert URL to PDF** and **Convert Markdown to PDF**: printed with a real browser engine, with paper size, orientation, margins, header and footer, print or screen styles, scale and an output file name. No binary input is needed, so the node can sit anywhere in a workflow.
 - **Convert Office File to PDF**: Word, Excel and PowerPoint files (docx, doc, xlsx, xls, pptx, ppt).
 - **Convert Image to PDF**: 1 to 20 JPEG or PNG images, one page each, from several fields of one item or from all incoming items.
-- **Compress**: three levels and a greyscale switch. Text, fonts, links and form fields stay as they are, and the result is never larger than the input. `json.quickPdf` reports `originalBytes` and `savedPercent`.
+- **Compress**: three levels and a greyscale switch. Text, fonts, links and form fields stay as they are, and the result is never larger than the input. `json.pdfCog` reports `originalBytes` and `savedPercent`.
 - **OCR**: adds a text layer to a scanned PDF (English, up to 20 pages).
 - The node waits for conversions that take longer than one request and returns the finished file, so nothing needs a Wait node or a loop.
 - `npm run test:jobs`, which checks that waiting against a stand-in API, and 19 more checks in `npm run test:operations`.
@@ -95,7 +95,7 @@ Eight new operations. Workflows built with 0.1.x keep working without changes.
 - Errors now show the API's own message, with a hint for a wrong key, a used-up allowance, a file over the size limit and a wrong API Base URL.
 - A missing input file, password or page list fails with a message that names the parameter.
 - The credential's Test button now checks the key itself. It used to pass for any key.
-- Output items carry the result's file name, type and size in `json.quickPdf`.
+- Output items carry the result's file name, type and size in `json.pdfCog`.
 
 ## 0.1.6 (2026-12-14)
 

@@ -1,5 +1,5 @@
 {
-  "name": "Quick PDF Tools: stamp and number a contract",
+  "name": "PDFCog: stamp and number a contract",
   "nodes": [
     {
       "parameters": {},
@@ -14,7 +14,7 @@
     },
     {
       "parameters": {
-        "url": "https://quickpdftools.net/developers/oss/fixtures/five-pages.pdf",
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/five-pages.pdf",
         "options": {
           "response": {
             "response": {
@@ -49,9 +49,9 @@
         },
         "outputBinaryPropertyName": "data"
       },
-      "id": "quickpdf-watermark",
+      "id": "pdfcog-watermark",
       "name": "Add Watermark",
-      "type": "n8n-nodes-quickpdf.quickPdf",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         480,
@@ -60,9 +60,9 @@
       "notesInFlow": true,
       "notes": "Light red CONFIDENTIAL across every page. Real text, so the file stays searchable.",
       "credentials": {
-        "quickPdfApi": {
+        "pdfCogApi": {
           "id": "REPLACE_ME",
-          "name": "Quick PDF Tools API"
+          "name": "PDFCog API"
         }
       }
     },
@@ -78,9 +78,9 @@
         },
         "outputBinaryPropertyName": "data"
       },
-      "id": "quickpdf-page-numbers",
+      "id": "pdfcog-page-numbers",
       "name": "Add Page Numbers",
-      "type": "n8n-nodes-quickpdf.quickPdf",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         720,
@@ -89,9 +89,9 @@
       "notesInFlow": true,
       "notes": "Page 1 of 5 and so on, bottom right. The file name ends in -watermarked-numbered.pdf.",
       "credentials": {
-        "quickPdfApi": {
+        "pdfCogApi": {
           "id": "REPLACE_ME",
-          "name": "Quick PDF Tools API"
+          "name": "PDFCog API"
         }
       }
     }

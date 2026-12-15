@@ -4,15 +4,15 @@ Thanks for taking the time. Bug reports, ideas and pull requests are welcome.
 
 ## Report a bug or ask for an operation
 
-Open a [GitHub issue](https://github.com/ricksr/n8n-nodes-quickpdf/issues/new/choose). For a bug, the most useful things are your n8n version, the version of this package, the operation, and the error text from the node. Please do not attach confidential PDFs or paste API keys.
+Open a [GitHub issue](https://github.com/ricksr/n8n-nodes-pdfcog/issues/new/choose). For a bug, the most useful things are your n8n version, the version of this package, the operation, and the error text from the node. Please do not attach confidential PDFs or paste API keys.
 
-Problems with an account, billing or the API itself go to [quickpdftools.net/contact.html](https://quickpdftools.net/contact.html). Security problems go through [SECURITY.md](./SECURITY.md).
+Problems with an account, billing or the API itself go to [pdfcog.com/contact/](https://pdfcog.com/contact/). Security problems go through [SECURITY.md](./SECURITY.md).
 
 ## Make a change
 
 ```bash
-git clone https://github.com/ricksr/n8n-nodes-quickpdf.git
-cd n8n-nodes-quickpdf
+git clone https://github.com/ricksr/n8n-nodes-pdfcog.git
+cd n8n-nodes-pdfcog
 npm install --ignore-scripts
 npm run build
 npm run validate
@@ -35,8 +35,8 @@ n8n reviews verified community nodes, and a release that breaks one of these is 
 
 ## Keep existing workflows working
 
-People have this node in saved workflows. Do not rename or remove an operation value (`unlock`, `merge` and so on), a parameter name (`binaryPropertyName`, `password`, `pages`) or the credential name `quickPdfApi`. New parameters need a default that keeps the old behaviour.
+People have this node in saved workflows. Do not rename or remove an operation value (`unlock`, `merge` and so on), a parameter name (`binaryPropertyName`, `password`, `pages`) or the credential name `pdfCogApi`. New parameters need a default that keeps the old behaviour.
 
 ## Adding an operation
 
-Each operation maps to one endpoint of the [Quick PDF Tools API](https://quickpdftools.net/developers/). To add one: add its entry to `OPERATIONS` in `nodes/QuickPdf/QuickPdf.node.ts`, its option and parameters in the node description, a check in `scripts/test-operations.mjs`, its value in `scripts/validate-build.mjs`, and a row in the README.
+Each operation maps to one endpoint of the [PDFCog API](https://pdfcog.com/dashboard/). To add one: add its entry to `OPERATIONS` in `nodes/PdfCog/PdfCog.node.ts`, its option and parameters in the node description, a check in `scripts/test-operations.mjs`, its value in `scripts/validate-build.mjs`, and a row in the README.
