@@ -1,0 +1,156 @@
+{
+  "name": "Quick PDF Tools: invoice PDF from an HTML template",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "When clicking ‘Test workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "number",
+              "value": "1042",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "customer",
+              "value": "Northwind Traders",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "item",
+              "value": "Consulting, March",
+              "type": "string"
+            },
+            {
+              "id": "f4",
+              "name": "total",
+              "value": "318.50 USD",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "invoice-data",
+      "name": "Invoice data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Sample values. Replace with your CRM, a sheet row or a webhook."
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "convertHtml",
+        "html": "=<!doctype html>\n<html>\n<head>\n<style>\n  body { font-family: Helvetica, Arial, sans-serif; color: #1c1c1c; }\n  h1 { font-size: 22pt; margin: 0 0 4pt; }\n  .muted { color: #666; }\n  table { width: 100%; border-collapse: collapse; margin-top: 18pt; }\n  th, td { text-align: left; padding: 6pt 0; border-bottom: 1px solid #ddd; }\n  td.amount, th.amount { text-align: right; }\n  .total { font-size: 14pt; font-weight: bold; text-align: right; margin-top: 14pt; }\n</style>\n</head>\n<body>\n  <h1>Invoice {{ $json.number }}</h1>\n  <p class=\"muted\">Billed to {{ $json.customer }}</p>\n  <table>\n    <tr><th>Item</th><th class=\"amount\">Amount</th></tr>\n    <tr><td>{{ $json.item }}</td><td class=\"amount\">{{ $json.total }}</td></tr>\n  </table>\n  <p class=\"total\">Total due: {{ $json.total }}</p>\n</body>\n</html>",
+        "paperSize": "a4",
+        "orientation": "portrait",
+        "margin": "15mm",
+        "printBackground": true,
+        "renderOptions": {
+          "footer": "<div style=\"font-size:8pt; width:100%; text-align:center;\">Page <span class=\"pageNumber\"></span> of <span class=\"totalPages\"></span></div>"
+        },
+        "outputFileName": "=invoice-{{ $json.number }}",
+        "outputBinaryPropertyName": "data"
+      },
+      "id": "quickpdf-html",
+      "name": "Convert HTML to PDF",
+      "type": "n8n-nodes-quickpdf.quickPdf",
+      "typeVersion": 1,
+      "position": [
+        480,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "One PDF per incoming item, named invoice-<number>.pdf.",
+      "credentials": {
+        "quickPdfApi": {
+          "id": "REPLACE_ME",
+          "name": "Quick PDF Tools API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "protect",
+        "binaryPropertyName": "data",
+        "password": "change-me",
+        "outputBinaryPropertyName": "data"
+      },
+      "id": "quickpdf-protect",
+      "name": "Protect",
+      "type": "n8n-nodes-quickpdf.quickPdf",
+      "typeVersion": 1,
+      "position": [
+        720,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Optional. Remove this node to send the invoice without a password.",
+      "credentials": {
+        "quickPdfApi": {
+          "id": "REPLACE_ME",
+          "name": "Quick PDF Tools API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When clicking ‘Test workflow’": {
+      "main": [
+        [
+          {
+            "node": "Invoice data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice data": {
+      "main": [
+        [
+          {
+            "node": "Convert HTML to PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert HTML to PDF": {
+      "main": [
+        [
+          {
+            "node": "Protect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
