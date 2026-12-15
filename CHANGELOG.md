@@ -1,6 +1,27 @@
 # Changelog
 
-All notable changes to `n8n-nodes-pdfcog` are listed here. Versions follow [semantic versioning](https://semver.org/).
+All notable changes to `n8n-nodes-quickpdf` are listed here. Versions follow [semantic versioning](https://semver.org/).
+
+## 0.5.0 (2026-12-15)
+
+**The node is now PDFCog.** The service behind it moved to its own brand, [PDFCog](https://pdfcog.com), with its own accounts and API keys. The npm package keeps its name, `n8n-nodes-quickpdf`, so n8n's verified status and the install path stay the same.
+
+### Breaking
+
+- The node and its credential are now **PDFCog** and **PDFCog API** (internal names `pdfCog` and `pdfCogApi`). Workflows built with 0.4.0 or earlier need the node added again, and credentials created again. The API base is `https://api.pdfcog.com` and keys start with `pdfcog_live_`. Keys of the Quick PDF Tools API do not work. There was no paid use of the old node, so no compatibility layer is kept.
+- The result items carry `json.pdfCog` (was `json.quickPdf`).
+
+### Added
+
+- **Convert Template to PDF**: fill an HTML template (Handlebars) with a JSON object and print it, from a template written in the node or one saved on PDFCog. A placeholder with no value stops the item with its name and line, or prints nothing. The 25th operation.
+- **Template resource**: Save, List, Get, Update and Delete saved templates.
+- **Return a Download Link** and **Link Lifetime** under Additional Options of every operation that returns a file: the result stays on PDFCog and the item carries a temporary address.
+- **Callback URL** under Additional Options of the job operations: the node returns the job at once and PDFCog sends a signed webhook when it finishes.
+- `npm run test:local` starts a local PDFCog API and runs the whole operations suite against it (`scripts/local-api.mjs`); 173 checks. `npm run test:jobs` gained checks for links, callbacks and templates.
+
+### Changed
+
+- README, icon, credential page and links now point to pdfcog.com. Example workflows load their sample files from this repository.
 
 ## 0.4.0 (2026-12-15)
 

@@ -112,7 +112,7 @@ export function createRunner({ apiBase, apiKey }) {
   ) {
     const context = {
       getInputData: () => items,
-      getNode: () => ({ name: nodeName, type: "n8n-nodes-pdfcog.pdfCog", typeVersion: 1, parameters }),
+      getNode: () => ({ name: nodeName, type: "n8n-nodes-quickpdf.pdfCog", typeVersion: 1, parameters }),
       getExecutionId: () => executionId,
       getWorkflow: () => ({ id: workflowId, name: "Test workflow", active: false }),
       getCredentials: async () => ({ apiKey: key, apiBase }),
@@ -131,10 +131,13 @@ export function createRunner({ apiBase, apiKey }) {
         async httpRequestWithAuthentication(_credentialType, options) {
           requests += 1;
           const headers = { ...(options.headers || {}), Authorization: `Bearer ${key}` };
+          // Like n8n: an object body with json: true is sent as JSON.
+          const plainObject = options.body && options.json && !(options.body instanceof FormData);
+          if (plainObject) headers["Content-Type"] = "application/json";
           const response = await fetch(options.url, {
             method: options.method,
             headers,
-            body: options.body,
+            body: plainObject ? JSON.stringify(options.body) : options.body,
           });
           const body = Buffer.from(await response.arrayBuffer());
           calls.push({
@@ -154,7 +157,14 @@ export function createRunner({ apiBase, apiKey }) {
           }
           // Like n8n: only the body, parsed when JSON was asked for, unless the full response is wanted.
           if (!options.returnFullResponse) return options.json ? JSON.parse(body.toString("utf8")) : body;
-          return { statusCode: response.status, headers: Object.fromEntries(response.headers), body };
+          // Like n8n: with json: true and no arraybuffer encoding, a JSON answer is parsed, and an empty one is "".
+          const parsed =
+            options.json && options.encoding !== "arraybuffer"
+              ? body.length && String(response.headers.get("content-type") || "").includes("json")
+                ? JSON.parse(body.toString("utf8"))
+                : body.toString("utf8")
+              : body;
+          return { statusCode: response.status, headers: Object.fromEntries(response.headers), body: parsed };
         },
         prepareBinaryData: async (buffer, fileName, mimeType) => binaryOf(buffer, fileName, mimeType),
         // Like n8n: bytes come from the binary data store when the item only carries a reference.

@@ -10,7 +10,7 @@ class PdfCogApi {
             light: "file:pdfcog.svg",
             dark: "file:pdfcog.svg",
         };
-        this.supportedNodes = ["n8n-nodes-pdfcog.pdfCog"];
+        this.supportedNodes = ["n8n-nodes-quickpdf.pdfCog"];
         this.properties = [
             {
                 displayName: "API Key",

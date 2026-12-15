@@ -12,7 +12,7 @@ export class PdfCogApi implements ICredentialType {
     dark: "file:pdfcog.svg",
   } as const;
 
-  supportedNodes = ["n8n-nodes-pdfcog.pdfCog"];
+  supportedNodes = ["n8n-nodes-quickpdf.pdfCog"];
 
   properties: INodeProperties[] = [
     {

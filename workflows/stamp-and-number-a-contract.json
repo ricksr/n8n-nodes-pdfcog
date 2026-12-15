@@ -14,7 +14,7 @@
     },
     {
       "parameters": {
-        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/five-pages.pdf",
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/five-pages.pdf",
         "options": {
           "response": {
             "response": {
@@ -51,7 +51,7 @@
       },
       "id": "pdfcog-watermark",
       "name": "Add Watermark",
-      "type": "n8n-nodes-pdfcog.pdfCog",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [
         480,
@@ -80,7 +80,7 @@
       },
       "id": "pdfcog-page-numbers",
       "name": "Add Page Numbers",
-      "type": "n8n-nodes-pdfcog.pdfCog",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [
         720,

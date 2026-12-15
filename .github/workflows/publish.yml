@@ -1,6 +1,6 @@
-# Publish n8n-nodes-pdfcog to npm with provenance (n8n verified-node requirement).
+# Publish n8n-nodes-quickpdf to npm with provenance (n8n verified-node requirement).
 # One-time npm: package Settings → Trusted Publishers → GitHub Actions
-#   owner: ricksr  repo: n8n-nodes-pdfcog  workflow: publish.yml
+#   owner: ricksr  repo: n8n-nodes-quickpdf  workflow: publish.yml
 # Or set NPM_TOKEN in this repo's Actions secrets.
 
 name: publish

@@ -11,11 +11,13 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
-const NODE_TYPE = "n8n-nodes-pdfcog.pdfCog";
+const NODE_TYPE = "n8n-nodes-quickpdf.pdfCog";
 
 const { PdfCog } = require(path.join(root, "dist/nodes/PdfCog/PdfCog.node.js"));
 const { properties } = new PdfCog().description;
-const operations = new Set(properties.find((property) => property.name === "operation").options.map((option) => option.value));
+const operations = new Set(
+  properties.filter((property) => property.name === "operation").flatMap((property) => property.options.map((option) => option.value)),
+);
 const parameterNames = new Set(properties.map((property) => property.name));
 
 const problems = [];

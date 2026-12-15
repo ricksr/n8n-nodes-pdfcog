@@ -7,5 +7,5 @@ contact_links:
     url: https://pdfcog.com/integrations/n8n/
     about: Install steps, credential setup and workflows you can import.
   - name: Security problem
-    url: https://github.com/ricksr/n8n-nodes-pdfcog/security/policy
+    url: https://github.com/ricksr/n8n-nodes-quickpdf/security/policy
     about: Please report security problems privately, not in a public issue.

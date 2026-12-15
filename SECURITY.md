@@ -8,7 +8,7 @@ Fixes are released for the latest version on npm. Update under Settings → Comm
 
 Please do not open a public issue for a security problem.
 
-Report it privately through the contact form at [pdfcog.com/contact/](https://pdfcog.com/contact/) with "Security" in the subject. If the [Security tab](https://github.com/ricksr/n8n-nodes-pdfcog/security) of this repository offers "Report a vulnerability", you can use that instead. Include what you found, how to reproduce it and which version you used. You will get an answer within a few working days.
+Report it privately through the contact form at [pdfcog.com/contact/](https://pdfcog.com/contact/) with "Security" in the subject. If the [Security tab](https://github.com/ricksr/n8n-nodes-quickpdf/security) of this repository offers "Report a vulnerability", you can use that instead. Include what you found, how to reproduce it and which version you used. You will get an answer within a few working days.
 
 This covers the n8n node in this repository and the PDFCog API it calls.
 

@@ -1,4 +1,4 @@
-# Local n8n with n8n-nodes-pdfcog (no npm install in UI — dev mount).
+# Local n8n with n8n-nodes-quickpdf (no npm install in UI — dev mount).
 # Run: npm run n8n:local  (or docker compose -f docker-compose.n8n.yml up)
 
 services:
@@ -8,7 +8,7 @@ services:
       - "5678:5678"
     environment:
       # Directory scanned for **/*.node.js (package root, not parent of packages)
-      - N8N_CUSTOM_EXTENSIONS=/custom/n8n-nodes-pdfcog
+      - N8N_CUSTOM_EXTENSIONS=/custom/n8n-nodes-quickpdf
       - N8N_COMMUNITY_PACKAGES_ENABLED=true
       - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=false
       - N8N_DIAGNOSTICS_ENABLED=false
@@ -16,7 +16,7 @@ services:
       - GENERIC_TIMEZONE=UTC
     volumes:
       - n8n_pdfcog_data:/home/node/.n8n
-      - .:/custom/n8n-nodes-pdfcog
+      - .:/custom/n8n-nodes-quickpdf
 
 volumes:
   n8n_pdfcog_data:

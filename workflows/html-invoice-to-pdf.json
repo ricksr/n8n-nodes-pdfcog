@@ -72,7 +72,7 @@
       },
       "id": "pdfcog-html",
       "name": "Convert HTML to PDF",
-      "type": "n8n-nodes-pdfcog.pdfCog",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [
         480,
@@ -97,7 +97,7 @@
       },
       "id": "pdfcog-protect",
       "name": "Protect",
-      "type": "n8n-nodes-pdfcog.pdfCog",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [
         720,

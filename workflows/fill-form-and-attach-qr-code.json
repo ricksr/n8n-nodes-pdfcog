@@ -63,7 +63,7 @@
     },
     {
       "parameters": {
-        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/form.pdf",
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/form.pdf",
         "options": {
           "response": {
             "response": {
@@ -96,7 +96,7 @@
       },
       "id": "pdfcog-fill-form",
       "name": "Fill Form",
-      "type": "n8n-nodes-pdfcog.pdfCog",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [
         720,
@@ -127,7 +127,7 @@
       },
       "id": "pdfcog-qr",
       "name": "Make Barcode",
-      "type": "n8n-nodes-pdfcog.pdfCog",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [
         960,
@@ -159,7 +159,7 @@
       },
       "id": "pdfcog-stamp-qr",
       "name": "Stamp QR Code",
-      "type": "n8n-nodes-pdfcog.pdfCog",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [
         1200,

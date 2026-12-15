@@ -37,6 +37,7 @@ const EXPECTED_OPERATIONS = [
   "convertImage",
   "convertMarkdown",
   "convertOffice",
+  "convertTemplate",
   "convertUrl",
   "deletePages",
   "extractPages",
@@ -82,8 +83,8 @@ if (!problems.length) {
 }
 
 if (problems.length) {
-  for (const problem of problems) console.error("n8n-nodes-pdfcog:", problem);
+  for (const problem of problems) console.error("n8n-nodes-quickpdf:", problem);
   process.exit(1);
 }
 
-console.log("n8n-nodes-pdfcog: build OK", pkg.version);
+console.log("n8n-nodes-quickpdf: build OK", pkg.version);

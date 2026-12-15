@@ -4,15 +4,15 @@ Thanks for taking the time. Bug reports, ideas and pull requests are welcome.
 
 ## Report a bug or ask for an operation
 
-Open a [GitHub issue](https://github.com/ricksr/n8n-nodes-pdfcog/issues/new/choose). For a bug, the most useful things are your n8n version, the version of this package, the operation, and the error text from the node. Please do not attach confidential PDFs or paste API keys.
+Open a [GitHub issue](https://github.com/ricksr/n8n-nodes-quickpdf/issues/new/choose). For a bug, the most useful things are your n8n version, the version of this package, the operation, and the error text from the node. Please do not attach confidential PDFs or paste API keys.
 
 Problems with an account, billing or the API itself go to [pdfcog.com/contact/](https://pdfcog.com/contact/). Security problems go through [SECURITY.md](./SECURITY.md).
 
 ## Make a change
 
 ```bash
-git clone https://github.com/ricksr/n8n-nodes-pdfcog.git
-cd n8n-nodes-pdfcog
+git clone https://github.com/ricksr/n8n-nodes-quickpdf.git
+cd n8n-nodes-quickpdf
 npm install --ignore-scripts
 npm run build
 npm run validate

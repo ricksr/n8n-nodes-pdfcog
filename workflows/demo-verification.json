@@ -11,7 +11,7 @@
     },
     {
       "parameters": {
-        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/locked.pdf",
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/locked.pdf",
         "options": {
           "response": {
             "response": {
@@ -39,7 +39,7 @@
       },
       "id": "pdfcog-unlock",
       "name": "PDFCog",
-      "type": "n8n-nodes-pdfcog.pdfCog",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [520, 300],
       "credentials": {

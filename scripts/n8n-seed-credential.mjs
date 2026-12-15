@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { encryptCredentialPayload } from "./n8n-encrypt.mjs";
 
-const container = "n8n-nodes-pdfcog-n8n-1";
+const container = "n8n-nodes-quickpdf-n8n-1";
 const apiKey = (process.env.QPDF_API_KEY || process.env.PDFCOG_API_KEY || "").trim();
 
 if (!apiKey) {
@@ -74,7 +74,7 @@ if (tab < 0) {
 const workflowId = line.slice(0, tab);
 const nodes = JSON.parse(line.slice(tab + 1));
 for (const node of nodes) {
-  if (node.type === "n8n-nodes-pdfcog.pdfCog") {
+  if (node.type === "n8n-nodes-quickpdf.pdfCog") {
     node.credentials = { pdfCogApi: { id: credId, name: credName } };
   }
 }

@@ -925,5 +925,127 @@ await check("A new operation that fails on one item does not stop the others wit
   assert.equal(out[1].binary.data.fileName, "plain.pdf");
 });
 
+// ---- 0.5.0: templates, result links, callbacks -------------------------------------------------
+
+const templateHtml = "<h1>Invoice {{number}}</h1>{{#each items}}<p>{{name}}: {{price}}</p>{{/each}}";
+const templateData = { number: "A-1042", items: [{ name: "Plan", price: 9 }, { name: "Support", price: 4 }] };
+
+await check("Convert Template to PDF fills the template with the data and keeps the incoming JSON", async () => {
+  const [item] = await run(
+    { operation: "convertTemplate", template: templateHtml, templateData: JSON.stringify(templateData), outputFileName: "invoice-a-1042" },
+    [{ json: { id: 7 } }],
+  );
+  assert.equal(item.binary.data.fileName, "invoice-a-1042.pdf");
+  assert.equal(item.json.id, 7);
+  assert.equal(item.json.pdfCog.operation, "convertTemplate");
+  const text = await textOf(bytesOf(item));
+  assert.match(text, /Invoice A-1042[\s\S]*Plan: 9[\s\S]*Support: 4/);
+});
+
+await check("Convert Template to PDF takes the data as an object, as an expression gives it", async () => {
+  const [item] = await run({ operation: "convertTemplate", template: "<p>Hello {{who}}</p>", templateData: { who: "Ada" } }, [{ json: {} }]);
+  assert.match(await textOf(bytesOf(item)), /Hello Ada/);
+});
+
+await check("Convert Template to PDF refuses a missing value by default and prints nothing when asked", async () => {
+  await assert.rejects(
+    run({ operation: "convertTemplate", template: "<p>Hi {{nobody}}</p>", templateData: {} }, [{ json: {} }]),
+    (error) => /nobody/.test(`${error.message} ${error.description}`),
+  );
+  const [item] = await run({ operation: "convertTemplate", template: "<p>Hi {{nobody}}!</p>", templateData: {}, templateMissing: "empty" }, [{ json: {} }]);
+  assert.match(await textOf(bytesOf(item)), /Hi !/);
+});
+
+await check("Convert Template to PDF without a template, with bad JSON or with a list as data is refused before any request", async () => {
+  const before = requests();
+  await assert.rejects(run({ operation: "convertTemplate", template: "  " }, [{ json: {} }]), /Template is required/);
+  await assert.rejects(run({ operation: "convertTemplate", template: "<p>x</p>", templateData: "{nope" }, [{ json: {} }]), /not valid JSON/);
+  await assert.rejects(run({ operation: "convertTemplate", template: "<p>x</p>", templateData: [1, 2] }, [{ json: {} }]), /must be a JSON object/);
+  await assert.rejects(run({ operation: "convertTemplate", templateSource: "saved", templateId: "" }, [{ json: {} }]), /Template ID is required/);
+  assert.equal(requests(), before);
+});
+
+await check("Template resource: save, list, get, update, fill by ID, delete", async () => {
+  const tpl = (operation, parameters = {}) => run({ resource: "template", operation, ...parameters }, [{ json: { keep: 1 } }]);
+  const [saved] = await tpl("saveTemplate", {
+    templateName: "n8n test invoice",
+    templateHtml,
+    templateExtras: { sample: templateData, defaults: { pageSize: "letter" } },
+  });
+  const id = saved.json.template.id;
+  assert.match(id, /^tpl_/);
+  assert.equal(saved.json.keep, 1);
+  assert.equal(saved.json.template.name, "n8n test invoice");
+  try {
+    const [listed] = await tpl("listTemplates");
+    assert.ok(listed.json.templates.some((entry) => entry.id === id));
+    assert.equal(listed.json.count, listed.json.templates.length);
+    const [got] = await tpl("getTemplate", { savedTemplateId: id });
+    assert.equal(got.json.template.template, templateHtml);
+    const [updated] = await tpl("updateTemplate", { savedTemplateId: id, templateUpdate: { name: "renamed", template: "<p>Total {{number}}</p>" } });
+    assert.equal(updated.json.template.name, "renamed");
+    const [pdf] = await run({ operation: "convertTemplate", templateSource: "saved", templateId: id, templateData: { number: "Z9" } }, [{ json: {} }]);
+    assert.match(await textOf(bytesOf(pdf)), /Total Z9/);
+    await assert.rejects(tpl("updateTemplate", { savedTemplateId: id, templateUpdate: {} }), /Nothing to update/);
+  } finally {
+    const [deleted] = await tpl("deleteTemplate", { savedTemplateId: id });
+    assert.equal(deleted.json.template.deleted, true);
+  }
+  await assert.rejects(tpl("getTemplate", { savedTemplateId: id }), /No such saved template/);
+});
+
+await check("Return a Download Link gives the address and no file, and the link serves the PDF", async () => {
+  const [item] = await run(
+    { operation: "convertHtml", html: "<p>Linked page</p>", renderOptions: { returnLink: true, linkExpiresIn: 120 } },
+    [{ json: { id: 3 }, binary: undefined }],
+  );
+  assert.equal(item.binary, undefined);
+  assert.equal(item.json.id, 3);
+  assert.match(item.json.link.url, /\/api\/v1\/files\//);
+  assert.equal(item.json.link.contentType, "application/pdf");
+  assert.ok(item.json.link.bytes > 500);
+  assert.ok(new Date(item.json.link.expiresAt) > new Date());
+  const download = await fetch(item.json.link.url.replace(/^https?:\/\/[^/]+/, apiBase));
+  assert.equal(download.status, 200);
+  assert.ok(isPdf(Buffer.from(await download.arrayBuffer())));
+});
+
+await check("Return a Download Link also works for a job (Convert Template) and for Merge", async () => {
+  const [job] = await run(
+    { operation: "convertTemplate", template: "<p>{{x}}</p>", templateData: { x: 1 }, renderOptions: { returnLink: true } },
+    [{ json: {} }],
+  );
+  assert.equal(job.binary, undefined);
+  assert.match(job.json.link.url, /\/api\/v1\/files\//);
+  const [merged] = await run(
+    { operation: "merge", mergeSource: "allItems", binaryPropertyName: "data", options: { returnLink: true } },
+    [
+      { json: {}, binary: { data: binaryOf(makePdf(1, "A"), "a.pdf") } },
+      { json: {}, binary: { data: binaryOf(makePdf(1, "B"), "b.pdf") } },
+    ],
+  );
+  assert.equal(merged.binary, undefined);
+  assert.equal(merged.json.link.contentType, "application/pdf");
+});
+
+await check("A Callback URL answers at once with the job, and a bad address is refused with the service's reason", async () => {
+  // The service refuses addresses on this machine, so a real callback cannot be received here;
+  // test-jobs.mjs checks the request the node sends and the item it returns.
+  await assert.rejects(
+    run({ operation: "convertHtml", html: "<p>x</p>", renderOptions: { callbackUrl: "https://127.0.0.1/hook" } }, [{ json: {} }]),
+    (error) => /callback|address|public/i.test(`${error.message} ${error.description}`),
+  );
+  await assert.rejects(
+    run({ operation: "extractText", binaryPropertyName: "data", dataOptions: { callbackUrl: "https://example.com/h" } }, [
+      { json: {}, binary: { data: binaryOf(makePdf(1, "T"), "t.pdf") } },
+    ]).then((out) => {
+      assert.equal(out[0].json.job, undefined, "a data operation takes no callback and sends none");
+      throw new Error("not sent");
+    }),
+    /not sent/,
+  );
+});
+
+
 console.log(`test-operations: ${requests()} requests, ${failures ? `${failures} FAILED` : "all passed"}`);
 process.exit(failures ? 1 : 0);

@@ -10,6 +10,7 @@ const OPERATIONS = {
     convertImage: { path: "from-image", result: "pdf", suffix: "" },
     convertMarkdown: { path: "from-markdown", result: "pdf", suffix: "" },
     convertOffice: { path: "from-office", result: "pdf", suffix: "" },
+    convertTemplate: { path: "from-template", result: "pdf", suffix: "" },
     convertUrl: { path: "from-url", result: "pdf", suffix: "" },
     deletePages: { path: "delete-pages", result: "pdf", suffix: "-pages-deleted" },
     extractPages: { path: "extract-pages", result: "pdf", suffix: "-extracted" },
@@ -36,6 +37,7 @@ const FILE_RESULT_OPERATIONS = [
     "convertImage",
     "convertMarkdown",
     "convertOffice",
+    "convertTemplate",
     "convertUrl",
     "deletePages",
     "extractPages",
@@ -52,7 +54,7 @@ const FILE_RESULT_OPERATIONS = [
     "watermark",
 ];
 /** Operations that print text or a web address with a browser. They read no file from the item. */
-const RENDER_OPERATIONS = ["convertHtml", "convertMarkdown", "convertUrl"];
+const RENDER_OPERATIONS = ["convertHtml", "convertMarkdown", "convertTemplate", "convertUrl"];
 /** Operations that read their input from a binary field of the item. Make Barcode works from its fields alone. */
 const FILE_INPUT_OPERATIONS = Object.keys(OPERATIONS).filter((operation) => !RENDER_OPERATIONS.includes(operation) && operation !== "makeBarcode");
 /** Operations that answer with JSON, which can be split into one item per entry. */
@@ -65,7 +67,10 @@ const OPTIONS_COLLECTION = {
     addPageNumbers: "pageNumberOptions",
     convertHtml: "renderOptions",
     convertMarkdown: "renderOptions",
+    convertTemplate: "renderOptions",
     convertUrl: "renderOptions",
+    extractText: "dataOptions",
+    getInfo: "dataOptions",
     fillForm: "fillFormOptions",
     makeBarcode: "barcodeOptions",
     readBarcodes: "readBarcodeOptions",
@@ -352,6 +357,46 @@ const SEND_IDEMPOTENCY_KEY_OPTION = {
     default: true,
     description: "Whether to send an Idempotency-Key header, so that a retry of the same item (Retry On Fail, a dropped connection) gets the first attempt's result instead of running and being charged twice",
 };
+/**
+ * Where the result goes, offered under Additional Options of every operation that makes a file:
+ * the file itself (default), a temporary download link, or a signed callback when a job finishes.
+ */
+const DELIVERY_OPTIONS = [
+    {
+        displayName: "Callback URL",
+        name: "callbackUrl",
+        type: "string",
+        default: "",
+        placeholder: "https://example.com/webhooks/pdfcog",
+        description: "An https address that PDFCog calls with a signed job.completed or job.failed event when the job finishes, so the workflow does not wait. Only for operations that run as jobs. The item carries the job ID. Use a Webhook node as the receiver.",
+    },
+    {
+        displayName: "Link Lifetime (Seconds)",
+        name: "linkExpiresIn",
+        type: "number",
+        typeOptions: { minValue: 60, maxValue: 3600 },
+        default: 900,
+        description: "How long the download link works, from 60 seconds to 1 hour. Used with Return a Download Link and a Callback URL.",
+    },
+    {
+        displayName: "Return a Download Link",
+        name: "returnLink",
+        type: "boolean",
+        default: false,
+        description: "Whether to return a temporary download address in the item instead of the file, for large results or to hand the file to another service. The item has no binary data then.",
+    },
+];
+/** Add the delivery options to the Additional Options of every operation that makes a file. */
+function withDelivery(properties) {
+    const collections = new Set(FILE_RESULT_OPERATIONS.map((operation) => OPTIONS_COLLECTION[operation] || "options"));
+    return properties.map((property) => {
+        if (property.type !== "collection" || !collections.has(property.name))
+            return property;
+        const options = [...property.options, ...DELIVERY_OPTIONS];
+        options.sort((a, b) => a.displayName.localeCompare(b.displayName));
+        return { ...property, options };
+    });
+}
 class PdfCog {
     constructor() {
         this.description = {
@@ -370,7 +415,7 @@ class PdfCog {
             inputs: ["main" /* NodeConnectionType.Main */],
             outputs: ["main" /* NodeConnectionType.Main */],
             credentials: [{ name: "pdfCogApi", required: true }],
-            properties: [
+            properties: withDelivery([
                 {
                     displayName: "Resource",
                     name: "resource",
@@ -381,6 +426,11 @@ class PdfCog {
                             name: "Document",
                             value: "document",
                             description: "PDF file operations via PDFCog API",
+                        },
+                        {
+                            name: "Template",
+                            value: "template",
+                            description: "Save HTML templates once and fill them with data from many workflows",
                         },
                     ],
                     default: "document",
@@ -438,6 +488,12 @@ class PdfCog {
                             value: "convertOffice",
                             description: "Convert a Word, Excel or PowerPoint file to a PDF",
                             action: "Convert an office file to a PDF",
+                        },
+                        {
+                            name: "Convert Template to PDF",
+                            value: "convertTemplate",
+                            description: "Fill an HTML template (Handlebars) with your data and print it as a PDF: invoices, certificates, receipts",
+                            action: "Convert a template with data to a PDF",
                         },
                         {
                             name: "Convert URL to PDF",
@@ -658,6 +714,61 @@ class PdfCog {
                         },
                     },
                     description: "Address of the page to print. It must be a public http or https address; pages behind a login or on a private network cannot be reached.",
+                },
+                {
+                    displayName: "Template Source",
+                    name: "templateSource",
+                    type: "options",
+                    required: true,
+                    noDataExpression: true,
+                    displayOptions: { show: { resource: ["document"], operation: ["convertTemplate"] } },
+                    options: [
+                        { name: "Write Here", value: "inline", description: "Type or map the HTML template into this node" },
+                        { name: "Saved Template", value: "saved", description: "A template saved with the Template resource, by its ID" },
+                    ],
+                    default: "inline",
+                },
+                {
+                    displayName: "Template",
+                    name: "template",
+                    type: "string",
+                    typeOptions: { rows: 10 },
+                    default: "",
+                    required: true,
+                    placeholder: "<h1>Invoice {{number}}</h1><p>Total: {{money total currency}}</p>",
+                    displayOptions: { show: { resource: ["document"], operation: ["convertTemplate"], templateSource: ["inline"] } },
+                    description: "HTML with Handlebars placeholders such as {{customer.name}} and {{#each items}}…{{/each}}. Values are HTML-escaped. Number, currency and date helpers are built in.",
+                },
+                {
+                    displayName: "Template ID",
+                    name: "templateId",
+                    type: "string",
+                    default: "",
+                    required: true,
+                    placeholder: "tpl_…",
+                    displayOptions: { show: { resource: ["document"], operation: ["convertTemplate"], templateSource: ["saved"] } },
+                    description: "The ID of a saved template, as returned by Save Template or List Templates",
+                },
+                {
+                    displayName: "Data (JSON)",
+                    name: "templateData",
+                    type: "json",
+                    default: "{}",
+                    required: true,
+                    displayOptions: { show: { resource: ["document"], operation: ["convertTemplate"] } },
+                    description: 'The values for the template as a JSON object, for example {"number": "1042", "items": [{"name": "Plan", "price": 9}]}. An expression can give an object.',
+                },
+                {
+                    displayName: "Missing Values",
+                    name: "templateMissing",
+                    type: "options",
+                    noDataExpression: true,
+                    displayOptions: { show: { resource: ["document"], operation: ["convertTemplate"] } },
+                    options: [
+                        { name: "Stop With an Error", value: "error", description: "A placeholder with no value in the data is refused, with its name and line" },
+                        { name: "Print Nothing", value: "empty", description: "A placeholder with no value prints as empty text" },
+                    ],
+                    default: "error",
                 },
                 {
                     displayName: "Watermark",
@@ -1349,6 +1460,87 @@ class PdfCog {
                     default: "zip",
                 },
                 {
+                    displayName: "Operation",
+                    name: "operation",
+                    type: "options",
+                    noDataExpression: true,
+                    displayOptions: { show: { resource: ["template"] } },
+                    options: [
+                        { name: "Delete", value: "deleteTemplate", description: "Delete a saved template", action: "Delete a saved template" },
+                        { name: "Get", value: "getTemplate", description: "Read a saved template with its sample data and defaults", action: "Get a saved template" },
+                        { name: "List", value: "listTemplates", description: "List the saved templates of the account", action: "List saved templates" },
+                        { name: "Save", value: "saveTemplate", description: "Save a new HTML template, to use by its ID", action: "Save a template" },
+                        { name: "Update", value: "updateTemplate", description: "Change the name, HTML, sample data or defaults of a saved template", action: "Update a saved template" },
+                    ],
+                    default: "saveTemplate",
+                    required: true,
+                },
+                {
+                    displayName: "Template ID",
+                    name: "savedTemplateId",
+                    type: "string",
+                    default: "",
+                    required: true,
+                    placeholder: "tpl_…",
+                    displayOptions: { show: { resource: ["template"], operation: ["getTemplate", "updateTemplate", "deleteTemplate"] } },
+                    description: "The ID of the saved template",
+                },
+                {
+                    displayName: "Name",
+                    name: "templateName",
+                    type: "string",
+                    default: "",
+                    required: true,
+                    placeholder: "Invoice",
+                    displayOptions: { show: { resource: ["template"], operation: ["saveTemplate"] } },
+                    description: "A name to find the template by, 1 to 100 characters on one line",
+                },
+                {
+                    displayName: "Template",
+                    name: "templateHtml",
+                    type: "string",
+                    typeOptions: { rows: 10 },
+                    default: "",
+                    required: true,
+                    displayOptions: { show: { resource: ["template"], operation: ["saveTemplate"] } },
+                    description: "The HTML with Handlebars placeholders. It is checked when saved.",
+                },
+                {
+                    displayName: "Update Fields",
+                    name: "templateUpdate",
+                    type: "collection",
+                    placeholder: "Add field",
+                    default: {},
+                    displayOptions: { show: { resource: ["template"], operation: ["updateTemplate"] } },
+                    options: [
+                        { displayName: "Defaults (JSON)", name: "defaults", type: "json", default: "{}", description: 'Page options kept with the template, for example {"pageSize": "a4", "orientation": "portrait", "missing": "empty"}' },
+                        { displayName: "Name", name: "name", type: "string", default: "", description: "The new name" },
+                        { displayName: "Sample Data (JSON)", name: "sample", type: "json", default: "{}", description: "Example data the template is checked against when saved" },
+                        { displayName: "Template", name: "template", type: "string", typeOptions: { rows: 10 }, default: "", description: "The new HTML" },
+                    ],
+                },
+                {
+                    displayName: "Additional Fields",
+                    name: "templateExtras",
+                    type: "collection",
+                    placeholder: "Add field",
+                    default: {},
+                    displayOptions: { show: { resource: ["template"], operation: ["saveTemplate"] } },
+                    options: [
+                        { displayName: "Defaults (JSON)", name: "defaults", type: "json", default: "{}", description: 'Page options kept with the template, for example {"pageSize": "a4", "orientation": "portrait", "missing": "empty"}' },
+                        { displayName: "Sample Data (JSON)", name: "sample", type: "json", default: "{}", description: "Example data the template is checked against when saved" },
+                    ],
+                },
+                {
+                    displayName: "Additional Options",
+                    name: "dataOptions",
+                    type: "collection",
+                    placeholder: "Add option",
+                    default: {},
+                    displayOptions: { show: { resource: ["document"], operation: ["extractText", "getInfo"] } },
+                    options: [CUSTOM_IDEMPOTENCY_KEY_OPTION, SEND_IDEMPOTENCY_KEY_OPTION],
+                },
+                {
                     displayName: "Additional Options",
                     name: "options",
                     type: "collection",
@@ -1704,11 +1896,11 @@ class PdfCog {
                     hint: 'Split and Render to Image write a ZIP here, or one file per item when "Return Files As" is set to One Item per File',
                     description: "Name of the binary field to write the resulting file to",
                 },
-            ],
+            ]),
         };
     }
     async execute() {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m;
         const items = this.getInputData();
         const returnData = [];
         const credentials = await this.getCredentials("pdfCogApi");
@@ -1791,7 +1983,20 @@ class PdfCog {
         };
         /** Send the form and return the result body, or throw the API's own error message. */
         const callApi = async (operation, form, itemIndex, idempotency) => {
-            var _a, _b, _c, _d, _e, _f;
+            var _a, _b, _c, _d, _e, _f, _g, _h;
+            // Where the result goes: the file (default), a download link, or a callback when the job finishes.
+            const delivery = this.getNodeParameter(OPTIONS_COLLECTION[operation] || "options", itemIndex, {});
+            const callbackUrl = String((_a = delivery.callbackUrl) !== null && _a !== void 0 ? _a : "").trim();
+            const wantsLink = delivery.returnLink === true;
+            if (FILE_RESULT_OPERATIONS.includes(operation)) {
+                if (callbackUrl)
+                    form.append("callback", callbackUrl);
+                if (wantsLink)
+                    form.append("output", "link");
+                if ((wantsLink || callbackUrl) && Number(delivery.linkExpiresIn) > 0) {
+                    form.append("expiresIn", String(Math.round(Number(delivery.linkExpiresIn))));
+                }
+            }
             let key = idempotency.mode === "custom"
                 ? idempotency.key
                 : idempotency.mode === "auto"
@@ -1839,7 +2044,7 @@ class PdfCog {
                 else if (sent.status === 409 && code === "idempotency_in_progress" && inProgressRetries < IN_PROGRESS_RETRIES) {
                     // The first attempt with this key is still running (a retry after a timeout): wait for it.
                     inProgressRetries += 1;
-                    const seconds = Number((_a = sent.answer.headers) === null || _a === void 0 ? void 0 : _a["retry-after"]);
+                    const seconds = Number((_b = sent.answer.headers) === null || _b === void 0 ? void 0 : _b["retry-after"]);
                     const wait = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : IN_PROGRESS_WAIT_MS.fallback;
                     await (0, n8n_workflow_1.sleep)(Math.min(IN_PROGRESS_WAIT_MS.max, Math.max(IN_PROGRESS_WAIT_MS.min, wait)));
                 }
@@ -1854,10 +2059,18 @@ class PdfCog {
                 }
                 sent = await send();
             }
-            const replayed = String((_c = (_b = sent.answer.headers) === null || _b === void 0 ? void 0 : _b["idempotent-replayed"]) !== null && _c !== void 0 ? _c : "") === "true";
+            const replayed = String((_d = (_c = sent.answer.headers) === null || _c === void 0 ? void 0 : _c["idempotent-replayed"]) !== null && _d !== void 0 ? _d : "") === "true";
+            const none = Buffer.alloc(0);
+            // A link answer at once: JSON with the address instead of the file.
+            if (wantsLink && !callbackUrl && sent.status === 200 && String(((_e = sent.answer.headers) === null || _e === void 0 ? void 0 : _e["content-type"]) || "").includes("application/json")) {
+                return { body: none, contentType: "", fileName: "", replayed, link: JSON.parse(sent.bytes.toString("utf8")) };
+            }
             // A conversion that outlasts the API's own wait answers 202 with a job: follow it to its file.
             if (sent.status === 202) {
                 let job = JSON.parse(sent.bytes.toString("utf8"));
+                // A callback means the workflow does not wait: the item carries the job, and the callback brings the link.
+                if (callbackUrl)
+                    return { body: none, contentType: "", fileName: "", replayed, job };
                 const deadline = Date.now() + JOB_TIMEOUT_MS;
                 while (job.status !== "ready") {
                     if (job.status === "failed" || job.status === "cancelled") {
@@ -1883,6 +2096,9 @@ class PdfCog {
                         json: true,
                     }));
                 }
+                if (wantsLink && job.result) {
+                    return { body: none, contentType: "", fileName: "", replayed, link: job.result };
+                }
                 const fetched = await this.helpers.httpRequestWithAuthentication.call(this, "pdfCogApi", {
                     method: "GET",
                     url: `${apiBase}${String(job.resultUrl)}`,
@@ -1902,7 +2118,7 @@ class PdfCog {
             const response = sent.answer;
             const statusCode = sent.status;
             const body = sent.bytes;
-            const contentType = String(((_d = response.headers) === null || _d === void 0 ? void 0 : _d["content-type"]) || "").toLowerCase();
+            const contentType = String(((_f = response.headers) === null || _f === void 0 ? void 0 : _f["content-type"]) || "").toLowerCase();
             const result = OPERATIONS[operation].result;
             const expectsJson = result === "info" || result === "text" || result === "json";
             if (statusCode >= 400 || (contentType.includes("application/json") && !expectsJson)) {
@@ -1938,8 +2154,8 @@ class PdfCog {
             return {
                 body,
                 contentType,
-                fileName: dispositionFileName((_e = response.headers) === null || _e === void 0 ? void 0 : _e["content-disposition"]),
-                originalBytes: Number((_f = response.headers) === null || _f === void 0 ? void 0 : _f["x-original-size"]) || 0,
+                fileName: dispositionFileName((_g = response.headers) === null || _g === void 0 ? void 0 : _g["content-disposition"]),
+                originalBytes: Number((_h = response.headers) === null || _h === void 0 ? void 0 : _h["x-original-size"]) || 0,
                 replayed,
             };
         };
@@ -1948,6 +2164,21 @@ class PdfCog {
             var _a;
             const spec = OPERATIONS[operation];
             const meta = { resource, operation, apiBase, bytes: result.body.length, ...extra };
+            if (result.link) {
+                // The result stays on PDFCog until the link expires: no binary data on the item.
+                meta.bytes = Number(result.link.bytes) || 0;
+                if (result.replayed)
+                    meta.replayed = true;
+                return [{ json: { ...source.json, pdfCog: meta, link: result.link }, binary: source.binary, pairedItem }];
+            }
+            if (result.job) {
+                delete meta.bytes;
+                meta.jobId = result.job.jobId;
+                meta.status = result.job.status;
+                if (result.replayed)
+                    meta.replayed = true;
+                return [{ json: { ...source.json, pdfCog: meta, job: result.job }, binary: source.binary, pairedItem }];
+            }
             if (operation === "compress" && result.originalBytes) {
                 meta.originalBytes = result.originalBytes;
                 meta.savedPercent = Math.max(0, Math.round((1 - result.body.length / result.originalBytes) * 100));
@@ -2132,6 +2363,125 @@ class PdfCog {
             }
             return color;
         };
+        /** A JSON object parameter (text or an object from an expression) as JSON text. */
+        const jsonObjectParameter = (itemIndex, name, label, required) => {
+            let raw = this.getNodeParameter(name, itemIndex, "{}");
+            if (typeof raw === "string") {
+                if (!raw.trim())
+                    raw = required ? {} : undefined;
+                else {
+                    try {
+                        raw = JSON.parse(raw);
+                    }
+                    catch (error) {
+                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label} is not valid JSON`, {
+                            itemIndex,
+                            description: `Write a JSON object, or map one with an expression. ${error.message}`,
+                        });
+                    }
+                }
+            }
+            if (raw === undefined)
+                return "";
+            if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+                throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label} must be a JSON object`, {
+                    itemIndex,
+                    description: 'For example {"customer": "Jane Doe", "total": 42}.',
+                });
+            }
+            return JSON.stringify(raw);
+        };
+        /** Saved templates: JSON in, JSON out. */
+        const templateCall = async (operation, itemIndex) => {
+            var _a, _b, _c, _d;
+            let method = "GET";
+            let url = `${apiBase}/api/v1/templates`;
+            let body;
+            const id = String((_a = this.getNodeParameter("savedTemplateId", itemIndex, "")) !== null && _a !== void 0 ? _a : "").trim();
+            const objectOf = (value, label) => {
+                if (value === undefined || value === "" || value === null)
+                    return undefined;
+                let parsed = value;
+                if (typeof value === "string") {
+                    try {
+                        parsed = JSON.parse(value);
+                    }
+                    catch {
+                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label} is not valid JSON`, { itemIndex });
+                    }
+                }
+                if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+                    throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label} must be a JSON object`, { itemIndex });
+                }
+                return parsed;
+            };
+            if (operation === "saveTemplate") {
+                method = "POST";
+                const extras = this.getNodeParameter("templateExtras", itemIndex, {});
+                body = {
+                    name: String(this.getNodeParameter("templateName", itemIndex, "")),
+                    template: String(this.getNodeParameter("templateHtml", itemIndex, "")),
+                };
+                const defaults = objectOf(extras.defaults, "Defaults (JSON)");
+                const sample = objectOf(extras.sample, "Sample Data (JSON)");
+                if (defaults)
+                    body.defaults = defaults;
+                if (sample)
+                    body.sample = sample;
+            }
+            else if (operation !== "listTemplates") {
+                if (!id) {
+                    throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Template ID is required for this operation", {
+                        itemIndex,
+                        description: "Use the ID that Save Template or List Templates returns, for example tpl_…",
+                    });
+                }
+                url += `/${encodeURIComponent(id)}`;
+                if (operation === "deleteTemplate")
+                    method = "DELETE";
+                if (operation === "updateTemplate") {
+                    method = "PUT";
+                    const changes = this.getNodeParameter("templateUpdate", itemIndex, {});
+                    body = {};
+                    if (changes.name)
+                        body.name = String(changes.name);
+                    if (changes.template)
+                        body.template = String(changes.template);
+                    const defaults = objectOf(changes.defaults, "Defaults (JSON)");
+                    const sample = objectOf(changes.sample, "Sample Data (JSON)");
+                    if (defaults)
+                        body.defaults = defaults;
+                    if (sample)
+                        body.sample = sample;
+                    if (!Object.keys(body).length) {
+                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Nothing to update", {
+                            itemIndex,
+                            description: 'Add at least one field under "Update Fields".',
+                        });
+                    }
+                }
+            }
+            const request = { method, url, returnFullResponse: true, ignoreHttpStatusErrors: true };
+            request["json"] = true;
+            if (body)
+                request.body = body;
+            const answer = await this.helpers.httpRequestWithAuthentication.call(this, "pdfCogApi", request);
+            const status = Number(answer.statusCode || 0);
+            const data = ((_b = answer.body) !== null && _b !== void 0 ? _b : {});
+            if (status >= 400) {
+                const code = String((_c = data.code) !== null && _c !== void 0 ? _c : "");
+                const message = cleanApiMessage(String((_d = data.error) !== null && _d !== void 0 ? _d : "")) || `PDFCog API error (${status})`;
+                throw new n8n_workflow_1.NodeApiError(this.getNode(), { message, code }, {
+                    message,
+                    description: code === "forbidden_scope" || status === 403
+                        ? "This key may not manage templates, or the plan's template limit is reached. Check the key's scopes and plan on pdfcog.com."
+                        : describeFailure(status, code),
+                    httpCode: String(status),
+                    itemIndex,
+                });
+            }
+            return status === 204 || (typeof answer.body === "string" && !answer.body) ? { deleted: true, id } : data;
+        };
         /**
          * The values Fill Form sends: field name to value. From the field list, checkboxes are true or
          * false and everything else is text; from JSON, the values are sent as they are, so an expression
@@ -2223,6 +2573,18 @@ class PdfCog {
         for (let i = 0; i < items.length; i++) {
             try {
                 const resource = this.getNodeParameter("resource", i);
+                if (resource === "template") {
+                    const templateOperation = this.getNodeParameter("operation", i);
+                    const answer = await templateCall(templateOperation, i);
+                    const meta = { resource, operation: templateOperation, apiBase };
+                    if (templateOperation === "listTemplates" && Array.isArray(answer.templates)) {
+                        returnData.push({ json: { ...items[i].json, ...answer, pdfCog: meta }, binary: items[i].binary, pairedItem: { item: i } });
+                    }
+                    else {
+                        returnData.push({ json: { ...items[i].json, template: answer, pdfCog: meta }, binary: items[i].binary, pairedItem: { item: i } });
+                    }
+                    continue;
+                }
                 if (resource !== "document") {
                     throw new n8n_workflow_1.NodeOperationError(this.getNode(), `Unknown resource "${resource}"`, { itemIndex: i });
                 }
@@ -2270,26 +2632,43 @@ class PdfCog {
                         appendImageOptions(form, i);
                 }
                 else if (RENDER_OPERATIONS.includes(operation)) {
-                    const source = { convertHtml: "html", convertMarkdown: "markdown", convertUrl: "url" }[operation];
-                    const label = { html: "HTML", markdown: "Markdown", url: "URL" }[source];
-                    const value = String((_b = this.getNodeParameter(source, i, "")) !== null && _b !== void 0 ? _b : "");
-                    if (!value.trim()) {
-                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label} is required for this operation`, {
-                            itemIndex: i,
-                            description: `Fill in "${label}", or map it from the previous node with an expression.`,
-                        });
+                    if (operation === "convertTemplate") {
+                        const saved = this.getNodeParameter("templateSource", i, "inline") === "saved";
+                        const value = String((_b = this.getNodeParameter(saved ? "templateId" : "template", i, "")) !== null && _b !== void 0 ? _b : "").trim();
+                        if (!value) {
+                            throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${saved ? "Template ID" : "Template"} is required for this operation`, {
+                                itemIndex: i,
+                                description: saved
+                                    ? "Paste the ID of a saved template (tpl_…), or map it with an expression."
+                                    : "Write the HTML template, or map it from the previous node with an expression.",
+                            });
+                        }
+                        form.append(saved ? "templateId" : "template", saved ? value : String(this.getNodeParameter("template", i, "")));
+                        form.append("data", jsonObjectParameter(i, "templateData", "Data (JSON)", true));
+                        form.append("missing", this.getNodeParameter("templateMissing", i, "error"));
                     }
-                    form.append(source, source === "url" ? value.trim() : value);
+                    else {
+                        const source = { convertHtml: "html", convertMarkdown: "markdown", convertUrl: "url" }[operation];
+                        const label = { html: "HTML", markdown: "Markdown", url: "URL" }[source];
+                        const value = String((_c = this.getNodeParameter(source, i, "")) !== null && _c !== void 0 ? _c : "");
+                        if (!value.trim()) {
+                            throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label} is required for this operation`, {
+                                itemIndex: i,
+                                description: `Fill in "${label}", or map it from the previous node with an expression.`,
+                            });
+                        }
+                        form.append(source, source === "url" ? value.trim() : value);
+                    }
                     form.append("pageSize", this.getNodeParameter("paperSize", i, "a4"));
                     form.append("orientation", this.getNodeParameter("orientation", i, "portrait"));
-                    const margin = String((_c = this.getNodeParameter("margin", i, "")) !== null && _c !== void 0 ? _c : "").trim();
+                    const margin = String((_d = this.getNodeParameter("margin", i, "")) !== null && _d !== void 0 ? _d : "").trim();
                     if (margin)
                         form.append("margin", margin);
                     form.append("printBackground", this.getNodeParameter("printBackground", i, true) ? "true" : "false");
                     const more = this.getNodeParameter("renderOptions", i, {});
-                    if (String((_d = more.header) !== null && _d !== void 0 ? _d : "").trim())
+                    if (String((_e = more.header) !== null && _e !== void 0 ? _e : "").trim())
                         form.append("header", String(more.header));
-                    if (String((_e = more.footer) !== null && _e !== void 0 ? _e : "").trim())
+                    if (String((_f = more.footer) !== null && _f !== void 0 ? _f : "").trim())
                         form.append("footer", String(more.footer));
                     if (more.mediaType)
                         form.append("mediaType", String(more.mediaType));
@@ -2297,7 +2676,7 @@ class PdfCog {
                         form.append("scale", String(more.scale));
                     if (Number(more.waitFor) > 0)
                         form.append("waitFor", String(Math.round(Number(more.waitFor))));
-                    const wanted = String((_f = this.getNodeParameter("outputFileName", i, "document.pdf")) !== null && _f !== void 0 ? _f : "").trim();
+                    const wanted = String((_g = this.getNodeParameter("outputFileName", i, "document.pdf")) !== null && _g !== void 0 ? _g : "").trim();
                     inputFileName = `${wanted.replace(/[\\/]/g, "-").replace(/\.pdf$/i, "") || "document"}.pdf`;
                 }
                 else if (operation !== "makeBarcode") {
@@ -2311,8 +2690,8 @@ class PdfCog {
                     const options = this.getNodeParameter("watermarkOptions", i, {});
                     const source = this.getNodeParameter("watermarkSource", i, "text");
                     if (source === "image") {
-                        const field = String((_g = this.getNodeParameter("watermarkImageProperty", i, "watermark")) !== null && _g !== void 0 ? _g : "").trim() || "watermark";
-                        if (!((_h = items[i].binary) === null || _h === void 0 ? void 0 : _h[field])) {
+                        const field = String((_h = this.getNodeParameter("watermarkImageProperty", i, "watermark")) !== null && _h !== void 0 ? _h : "").trim() || "watermark";
+                        if (!((_j = items[i].binary) === null || _j === void 0 ? void 0 : _j[field])) {
                             const available = Object.keys(items[i].binary || {}).join(", ") || "none";
                             throw new n8n_workflow_1.NodeOperationError(this.getNode(), `No watermark image on property "${field}"`, {
                                 itemIndex: i,
@@ -2333,7 +2712,7 @@ class PdfCog {
                         extra.watermark = "image";
                     }
                     else {
-                        const text = String((_j = this.getNodeParameter("watermarkText", i, "")) !== null && _j !== void 0 ? _j : "");
+                        const text = String((_k = this.getNodeParameter("watermarkText", i, "")) !== null && _k !== void 0 ? _k : "");
                         if (!text.trim()) {
                             throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Text is required for a text watermark", {
                                 itemIndex: i,
@@ -2365,7 +2744,7 @@ class PdfCog {
                 }
                 if (operation === "addPageNumbers") {
                     const options = this.getNodeParameter("pageNumberOptions", i, {});
-                    const format = String((_k = this.getNodeParameter("pageNumberFormat", i, "{n}")) !== null && _k !== void 0 ? _k : "").trim() || "{n}";
+                    const format = String((_l = this.getNodeParameter("pageNumberFormat", i, "{n}")) !== null && _l !== void 0 ? _l : "").trim() || "{n}";
                     if (!format.includes("{n}")) {
                         throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Format must contain {n} for the page number", {
                             itemIndex: i,
@@ -2450,7 +2829,7 @@ class PdfCog {
                         if (background)
                             form.append("background", background);
                     }
-                    inputFileName = String((_l = options.fileName) !== null && _l !== void 0 ? _l : "").trim() || "barcode";
+                    inputFileName = String((_m = options.fileName) !== null && _m !== void 0 ? _m : "").trim() || "barcode";
                     extra.barcodeType = type;
                 }
                 if (operation === "readBarcodes" && inputFile) {

@@ -11,7 +11,7 @@
     },
     {
       "parameters": {
-        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/five-pages.pdf",
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/five-pages.pdf",
         "options": {
           "response": {
             "response": {
@@ -37,7 +37,7 @@
       },
       "id": "pdfcog-info",
       "name": "Get Info",
-      "type": "n8n-nodes-pdfcog.pdfCog",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [480, 300],
       "notesInFlow": true,
@@ -59,7 +59,7 @@
       },
       "id": "pdfcog-extract-pages",
       "name": "Extract Pages",
-      "type": "n8n-nodes-pdfcog.pdfCog",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [720, 300],
       "notesInFlow": true,
@@ -82,7 +82,7 @@
       },
       "id": "pdfcog-extract-text",
       "name": "Extract Text",
-      "type": "n8n-nodes-pdfcog.pdfCog",
+      "type": "n8n-nodes-quickpdf.pdfCog",
       "typeVersion": 1,
       "position": [960, 300],
       "notesInFlow": true,
