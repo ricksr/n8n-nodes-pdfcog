@@ -2,6 +2,10 @@
 
 All notable changes to `n8n-nodes-quickpdf` are listed here. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.5.1 (2026-12-16)
+
+- Fixed the help link text of the credential (it read `pdfcogtools.net/developers`; it now reads `pdfcog.com/dashboard`) and a wrong package keyword. No other changes.
+
 ## 0.5.0 (2026-12-15)
 
 **The node is now PDFCog.** The service behind it moved to its own brand, [PDFCog](https://pdfcog.com), with its own accounts and API keys. The npm package keeps its name, `n8n-nodes-quickpdf`, so n8n's verified status and the install path stay the same.

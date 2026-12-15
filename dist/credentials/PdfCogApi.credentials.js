@@ -19,7 +19,7 @@ class PdfCogApi {
                 typeOptions: { password: true },
                 default: "",
                 required: true,
-                description: 'Key starting with pdfcog_live_. Create one at <a href="https://pdfcog.com/dashboard/?utm_source=n8n&utm_medium=node&utm_campaign=credential#keys" target="_blank">pdfcogtools.net/developers</a>.',
+                description: 'Key starting with pdfcog_live_. Create one at <a href="https://pdfcog.com/dashboard/?utm_source=n8n&utm_medium=node&utm_campaign=credential#keys" target="_blank">pdfcog.com/dashboard</a>.',
             },
             {
                 displayName: "API Base URL",
