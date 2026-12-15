@@ -59,7 +59,26 @@
     "repair pdf",
     "fix pdf",
     "qpdf",
-    "ocr"
+    "ocr",
+    "watermark pdf",
+    "add watermark",
+    "stamp pdf",
+    "confidential",
+    "page numbers",
+    "number pages",
+    "fill pdf form",
+    "pdf form",
+    "form fields",
+    "acroform",
+    "barcode",
+    "qr code",
+    "qr code generator",
+    "ean",
+    "code 128",
+    "data matrix",
+    "read barcode",
+    "scan qr code",
+    "barcode reader"
   ],
   "resources": {
     "primaryDocumentation": [

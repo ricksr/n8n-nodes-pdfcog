@@ -2,6 +2,27 @@
 
 All notable changes to `n8n-nodes-quickpdf` are listed here. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.4.0 (2026-12-15)
+
+Six new operations for the documents a workflow sends out, and safe retries. Workflows built with earlier versions keep working without changes.
+
+### Added
+
+- **Add Watermark**: text (such as CONFIDENTIAL) or an image (a logo, a stamp, a QR code) read from a second binary field of the item, on every page or the pages you list. Position (nine places or tiled), opacity, rotation, layer over or under the content, font size and colour for text, scale for an image. Text stays text.
+- **Add Page Numbers**: your own wording with `{n}` and `{total}`, such as `Page {n} of {total}`, in one of six positions, with a start number, the pages to number, font size, colour and margin.
+- **Get Form Fields**: the fillable fields of a PDF form with their names, types, values, options and flags, as one item or, with Split Into Items, one item per field.
+- **Fill Form**: values from a field list (with a Checked switch, so checkboxes are sent as true or false) or from a JSON object that an expression can build; Flatten, and Strict to refuse or skip names the form does not have. A misspelt name is answered with the closest real one.
+- **Make Barcode**: QR Code and 14 other symbologies (Data Matrix, PDF417, Aztec, Code 128, Code 39, Code 93, EAN-13, EAN-8, UPC-A, UPC-E, ITF-14, Interleaved 2 of 5, GS1-128, Codabar) as PNG, SVG or PDF, with no input file. Scale, quiet zone, bar height and text line for 1D codes, error correction for QR codes, colours, a transparent background and the file name.
+- **Read Barcodes**: the barcodes and QR codes in a PDF (up to 20 pages) or a PNG or JPEG image, with their page, type, text and position, as one item or one item per barcode. Filter by type; pages and resolution for PDFs.
+- **Idempotency keys.** Every request carries an `Idempotency-Key` made from the execution, the node, the item, the operation and the request itself. Retry On Fail, and a retry after a dropped connection, get the first attempt's result instead of a second job or a second charge. Additional Options on every operation turn it off or set a custom key. The node waits when an earlier attempt is still running (409), says clearly when a custom key was used for a different request (422), and makes a new key when the first attempt's job has expired. Answers from an earlier attempt carry `json.quickPdf.replayed: true`.
+- Two importable workflows: [Stamp and number a contract](./workflows/stamp-and-number-a-contract.json) and [Fill a form and stamp a QR code on it](./workflows/fill-form-and-attach-qr-code.json), and the sample form `fixtures/form.pdf`.
+- `npm run test:jobs` reads every form the node sends and checks the fields of each new operation, the idempotency header and the 409, 410 and 422 answers (34 checks). `npm run test:operations` covers the new operations against a real API, including the round trips Make Barcode → Read Barcodes and Get Form Fields → Fill Form → Get Form Fields (78 checks).
+
+### Changed
+
+- Every operation now has one "Additional Options" collection, with the idempotency settings. HTML, URL and Markdown keep their existing options there.
+- Messages from the API that name an API path now name the node's operation instead, for example Get Form Fields.
+
 ## 0.3.0 (2026-12-15)
 
 Seven new operations: the node now makes PDFs as well as changing them. Workflows built with earlier versions keep working without changes.

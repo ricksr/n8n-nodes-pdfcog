@@ -31,6 +31,7 @@ if (pkg.dependencies && Object.keys(pkg.dependencies).length) {
 if (!pkg.author?.email) problems.push("package.json author.email is missing");
 
 const EXPECTED_OPERATIONS = [
+  "addPageNumbers",
   "compress",
   "convertHtml",
   "convertImage",
@@ -40,15 +41,20 @@ const EXPECTED_OPERATIONS = [
   "deletePages",
   "extractPages",
   "extractText",
+  "fillForm",
+  "getFormFields",
   "getInfo",
+  "makeBarcode",
   "merge",
   "ocr",
   "protect",
+  "readBarcodes",
   "renderImage",
   "repair",
   "rotate",
   "split",
   "unlock",
+  "watermark",
 ];
 
 if (!problems.length) {
@@ -58,6 +64,15 @@ if (!problems.length) {
   const offered = (operation?.options || []).map((option) => option.value).sort();
   if (JSON.stringify(offered) !== JSON.stringify(EXPECTED_OPERATIONS)) {
     problems.push(`operations in dist are [${offered.join(", ")}], expected [${EXPECTED_OPERATIONS.join(", ")}]. Run npm run build.`);
+  }
+  // Every operation has exactly one "Additional Options" collection, and it holds the idempotency settings.
+  for (const value of EXPECTED_OPERATIONS) {
+    const shown = properties.filter((property) => property.type === "collection" && property.displayOptions?.show?.operation?.includes(value));
+    if (shown.length !== 1) problems.push(`operation ${value} shows ${shown.length} option collections, expected 1`);
+    const names = (shown[0]?.options || []).map((option) => option.name);
+    if (!names.includes("sendIdempotencyKey") || !names.includes("idempotencyKey")) {
+      problems.push(`operation ${value} has no idempotency settings under Additional Options`);
+    }
   }
   if (!operation?.required || !properties.some((property) => property.name === "resource")) {
     problems.push("the node must keep the Resource and required Operation parameters");

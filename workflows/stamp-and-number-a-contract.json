@@ -1,0 +1,141 @@
+{
+  "name": "Quick PDF Tools: stamp and number a contract",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "When clicking ‘Test workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://quickpdftools.net/developers/oss/fixtures/five-pages.pdf",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "fetch-contract",
+      "name": "Fetch contract",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Public five-page sample. Replace with Google Drive, an email attachment or a webhook."
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "watermark",
+        "binaryPropertyName": "data",
+        "watermarkSource": "text",
+        "watermarkText": "CONFIDENTIAL",
+        "watermarkOptions": {
+          "opacity": 0.15,
+          "position": "center",
+          "color": "#cc0000"
+        },
+        "outputBinaryPropertyName": "data"
+      },
+      "id": "quickpdf-watermark",
+      "name": "Add Watermark",
+      "type": "n8n-nodes-quickpdf.quickPdf",
+      "typeVersion": 1,
+      "position": [
+        480,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Light red CONFIDENTIAL across every page. Real text, so the file stays searchable.",
+      "credentials": {
+        "quickPdfApi": {
+          "id": "REPLACE_ME",
+          "name": "Quick PDF Tools API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "addPageNumbers",
+        "binaryPropertyName": "data",
+        "pageNumberFormat": "Page {n} of {total}",
+        "pageNumberPosition": "bottom-right",
+        "pageNumberOptions": {
+          "fontSize": 9
+        },
+        "outputBinaryPropertyName": "data"
+      },
+      "id": "quickpdf-page-numbers",
+      "name": "Add Page Numbers",
+      "type": "n8n-nodes-quickpdf.quickPdf",
+      "typeVersion": 1,
+      "position": [
+        720,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Page 1 of 5 and so on, bottom right. The file name ends in -watermarked-numbered.pdf.",
+      "credentials": {
+        "quickPdfApi": {
+          "id": "REPLACE_ME",
+          "name": "Quick PDF Tools API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When clicking ‘Test workflow’": {
+      "main": [
+        [
+          {
+            "node": "Fetch contract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch contract": {
+      "main": [
+        [
+          {
+            "node": "Add Watermark",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Watermark": {
+      "main": [
+        [
+          {
+            "node": "Add Page Numbers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

@@ -13,7 +13,7 @@ npm run test:demo    # shape of workflows/demo-verification.json
 
 ## 2. Every operation against an API (no n8n)
 
-`npm run test:operations` loads the built node from `dist/`, gives it small PDFs it generates itself, and sends real requests: all eighteen operations, both Merge modes, several items, files that n8n keeps on disk, and the error paths (wrong key, bad page list, missing file, Continue On Fail).
+`npm run test:operations` loads the built node from `dist/`, gives it small PDFs it generates itself (and `fixtures/form.pdf` for the form operations), and sends real requests: all twenty-four operations, both Merge modes, several items, files that n8n keeps on disk, the round trips Make Barcode → Read Barcodes and Get Form Fields → Fill Form → Get Form Fields, idempotent retries, and the error paths (wrong key, bad page list, missing file, Continue On Fail).
 
 ```bash
 export QUICKPDF_API_KEY='qpdf_live_…'
@@ -21,9 +21,9 @@ export QUICKPDF_API_BASE='http://127.0.0.1:8801'   # optional, default is the li
 npm run test:operations
 ```
 
-The run makes about 95 requests, and the conversions, Compress and OCR need the API's worker to be running. Set `QUICKPDF_TEST_URL` to a public page to include Convert URL to PDF on a real address. The Included tier allows 5 an hour, so use a key on a paid tier or point `QUICKPDF_API_BASE` at a local or staging API. Without a key the test skips.
+The run makes about 150 requests (about 230 when the API answers every job with 202), and the conversions, Compress, OCR, Add Watermark, Add Page Numbers, Fill Form and Read Barcodes need the API's worker to be running. To check that the node follows jobs, run it a second time against an API started with `API_V1_JOB_WAIT_MS=1`, which makes every job answer 202. Set `QUICKPDF_TEST_URL` to a public page to include Convert URL to PDF on a real address. The Included tier allows 5 an hour, so use a key on a paid tier or point `QUICKPDF_API_BASE` at a local or staging API. Without a key the test skips.
 
-`npm run test:jobs` needs no API and no key: a stand-in inside the script answers a conversion with a job, a failed job, and "busy", and the checks follow what the node does with each.
+`npm run test:jobs` needs no API and no key: a stand-in inside the script answers a conversion with a job, a failed job, "busy", a JSON job result, and the idempotency answers 409, 410 and 422, and the checks follow what the node does with each. It also reads every form the node sends, so the fields of each operation and the `Idempotency-Key` header are checked there.
 
 `npm run test:e2e` is the short version: one Unlock of `fixtures/locked.pdf` (password `secret123`), the same path as the demo workflow.
 

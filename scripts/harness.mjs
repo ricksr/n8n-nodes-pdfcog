@@ -84,16 +84,37 @@ function shownProperty(name, parameters) {
 }
 
 /**
- * @returns `run(parameters, items, { key, continueOnFail })`, which calls the node's execute()
- *   against `apiBase`, and `requests()`, the number of HTTP requests made so far.
+ * @returns `run(parameters, items, options)`, which calls the node's execute() against `apiBase`,
+ *   `requests()`, the number of HTTP requests made so far, and `log()`, every request with its
+ *   method, URL, request headers, status and response headers.
+ *
+ * Each run is one n8n execution with its own id, unless `executionId` is given: run twice with the
+ * same id to do what n8n's "Retry On Fail" does. `nodeName` and `workflowId` can be set too.
+ * `dropResponse(call)` returning true loses that answer after the API has sent it, as a dropped
+ * connection would: the request was done on the service, but the node never sees the answer.
  */
 export function createRunner({ apiBase, apiKey }) {
   let requests = 0;
+  let executions = 0;
+  const calls = [];
 
-  async function run(parameters, items, { key = apiKey, continueOnFail = false } = {}) {
+  async function run(
+    parameters,
+    items,
+    {
+      key = apiKey,
+      continueOnFail = false,
+      executionId = `test-${process.pid}-${Date.now()}-${++executions}`,
+      workflowId = "wf-test",
+      nodeName = "Quick PDF",
+      dropResponse = () => false,
+    } = {},
+  ) {
     const context = {
       getInputData: () => items,
-      getNode: () => ({ name: "Quick PDF", type: "n8n-nodes-quickpdf.quickPdf", typeVersion: 1, parameters }),
+      getNode: () => ({ name: nodeName, type: "n8n-nodes-quickpdf.quickPdf", typeVersion: 1, parameters }),
+      getExecutionId: () => executionId,
+      getWorkflow: () => ({ id: workflowId, name: "Test workflow", active: false }),
       getCredentials: async () => ({ apiKey: key, apiBase }),
       continueOnFail: () => continueOnFail,
       getNodeParameter(name, _itemIndex, fallback) {
@@ -109,12 +130,23 @@ export function createRunner({ apiBase, apiKey }) {
       helpers: {
         async httpRequestWithAuthentication(_credentialType, options) {
           requests += 1;
+          const headers = { ...(options.headers || {}), Authorization: `Bearer ${key}` };
           const response = await fetch(options.url, {
             method: options.method,
-            headers: { Authorization: `Bearer ${key}` },
+            headers,
             body: options.body,
           });
           const body = Buffer.from(await response.arrayBuffer());
+          calls.push({
+            method: options.method,
+            url: options.url,
+            headers: options.headers || {},
+            status: response.status,
+            responseHeaders: Object.fromEntries(response.headers),
+          });
+          if (dropResponse(calls.at(-1))) {
+            throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+          }
           if (!response.ok && !options.ignoreHttpStatusErrors) {
             throw Object.assign(new Error(`Request failed with status code ${response.status}`), {
               httpCode: String(response.status),
@@ -136,7 +168,7 @@ export function createRunner({ apiBase, apiKey }) {
     return out;
   }
 
-  return { run, requests: () => requests };
+  return { run, requests: () => requests, log: () => calls };
 }
 
 export const bytesOf = (item, field = "data") => Buffer.from(item.binary[field].data, "base64");

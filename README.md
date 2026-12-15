@@ -5,13 +5,15 @@
 [![n8n verified community node](https://img.shields.io/badge/n8n-verified%20community%20node-ea4b71.svg)](https://docs.n8n.io/integrations/community-nodes/installation/verified-install/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-**Eighteen PDF operations in one n8n node: make PDFs from HTML, web pages, Markdown, Office files and images; compress and OCR them; merge, split, rotate, extract or delete pages, read text, render pages to images, unlock, protect and repair.**
+**Twenty-four PDF operations in one n8n node: make PDFs from HTML, web pages, Markdown, Office files and images; watermark them, number their pages and fill their forms; make and read barcodes and QR codes; compress and OCR; merge, split, rotate, extract or delete pages, read text, render pages to images, unlock, protect and repair.**
 
 A verified community node that works on n8n Cloud and self-hosted n8n. The PDF work runs on the [Quick PDF Tools API](https://quickpdftools.net/developers/), so there is nothing to install on your n8n host: no headless browser, no LibreOffice, no Tesseract, no `qpdf`, no custom Docker image.
 
 - Works in a plain workflow and as a tool for n8n's AI Agent node.
 - Takes binary data from any node (email, Google Drive, S3, HTTP Request, webhook) and returns binary data or JSON.
 - Makes PDFs from text too: HTML, Markdown or a web address, with paper size, margins, header and footer.
+- Makes barcodes and QR codes from text, with no input file at all.
+- Safe to retry: every request carries an idempotency key, so Retry On Fail never runs or charges the same request twice.
 - Uploaded files are processed in a temporary directory and deleted after the response.
 
 Guide and ready-made workflows: **https://quickpdftools.net/developers/n8n/**
@@ -24,6 +26,7 @@ Guide and ready-made workflows: **https://quickpdftools.net/developers/n8n/**
 - [What each operation returns](#what-each-operation-returns)
 - [Recipes](#recipes)
 - [Errors](#errors)
+- [Retries and idempotency](#retries-and-idempotency)
 - [Limits and plans](#limits-and-plans)
 - [Privacy](#privacy)
 - [Development](#development)
@@ -39,11 +42,15 @@ Make a PDF:
 | **Convert Markdown to PDF** | Turns Markdown (tables, task lists, code blocks) into a styled PDF | Meeting notes, AI-written summaries, changelogs |
 | **Convert Office File to PDF** | Converts Word, Excel and PowerPoint files | Send a quote written in Word as a PDF |
 | **Convert Image to PDF** | Puts 1 to 20 JPEG or PNG images into one PDF, one page each | Phone photos of receipts into one file |
+| **Make Barcode** | Makes a QR code or one of 14 other barcodes (EAN, UPC, Code 128, Data Matrix and more) as PNG, SVG or PDF. No input file | A QR code for a ticket, a shipping label, a product barcode |
 
 Change a PDF:
 
 | Operation | What it does | Typical use |
 |-----------|--------------|-------------|
+| **Add Watermark** | Puts text (CONFIDENTIAL, DRAFT) or an image (a logo, a stamp) on every page or the pages you list: position, opacity, rotation, size, colour, over or under the content | Mark contracts and drafts, brand a report |
+| **Add Page Numbers** | Numbers the pages with your own wording, such as `Page {n} of {total}`, in a corner you choose | Number a merged contract or a generated report |
+| **Fill Form** | Fills the fields of a PDF form from a field list or JSON; checkboxes take true or false; can flatten the result | Application forms, onboarding paperwork, tax forms from CRM data |
 | **Compress** | Makes a PDF smaller: images are scaled to what the page needs, text stays text | Get a scan under an email or upload size limit |
 | **OCR** | Adds a text layer to a scanned PDF so it can be searched and read | Before Extract Text or an AI step on scans |
 | **Merge** | Joins 2 to 20 PDFs into one | Combine an invoice, its timesheet and the terms into one attachment |
@@ -62,6 +69,8 @@ Read a PDF:
 | **Extract Text** | Reads the text as one string, or as JSON per page | Feed an AI step, search for an invoice number, route by content |
 | **Render to Image** | Turns pages into PNG or JPG | Thumbnails, previews, or image input for a vision model |
 | **Get Info** | Reads page count, page sizes, encryption status and document properties | Branch on "is it encrypted?" or "more than 10 pages?" |
+| **Get Form Fields** | Lists the fillable fields of a form: name, type, current value, options, required, page | See which names Fill Form takes, or read a filled form's values |
+| **Read Barcodes** | Finds and decodes the barcodes and QR codes in a PDF (up to 20 pages) or a PNG or JPEG image | Read shipment labels, match scanned invoices by their QR code |
 
 ## Install
 
@@ -69,7 +78,7 @@ Read a PDF:
 
 **Self-hosted, by package name:** Settings → Community nodes → Install → `n8n-nodes-quickpdf`.
 
-Already installed? Update under Settings → Community nodes to get the seven operations added in 0.3.0. Workflows built with earlier versions keep working without changes.
+Already installed? Update under Settings → Community nodes to get the six operations added in 0.4.0. Workflows built with earlier versions keep working without changes.
 
 ## Set up
 
@@ -81,13 +90,13 @@ Already installed? Update under Settings → Community nodes to get the seven op
 
 | Parameter | Used by | Meaning |
 |-----------|---------|---------|
-| Operation | all | One of the eighteen operations above |
+| Operation | all | One of the twenty-four operations above |
 | Binary Property | operations that take a file | Field that holds the input file (default `data`). For Merge and Convert Image to PDF with several fields: a list such as `data,data2`, or a pattern such as `attachment_*` for every PDF (or image) attachment |
 | Take PDFs From | Merge | **All Incoming Items** merges one PDF per item into a single output item. **Several Fields on Each Item** merges the binary fields you list, per item |
 | Take Images From | Convert Image to PDF | **Fields on Each Item** (default) makes one PDF per item from the fields you list. **All Incoming Items** puts one image per item into a single PDF |
 | HTML, Markdown, URL | the three text conversions | What to print. Map it from an earlier node with an expression, for example an HTML template filled by an Edit Fields or Code node |
 | Paper Size, Orientation, Margin, Print Background | HTML, URL, Markdown | A3, A4, A5, Legal or Letter; portrait or landscape; margin as in CSS, such as `10mm` or `0.5in 1in` |
-| More Options | HTML, URL, Markdown | Header and footer HTML (the classes `pageNumber`, `totalPages`, `date`, `title` and `url` are filled in), print or screen styles, scale, and extra time to wait before printing |
+| Additional Options | HTML, URL, Markdown | Header and footer HTML (the classes `pageNumber`, `totalPages`, `date`, `title` and `url` are filled in), print or screen styles, scale, and extra time to wait before printing |
 | Output File Name | HTML, URL, Markdown | Name of the PDF, for example `invoice-{{ $json.number }}` |
 | Page Size, Margin (Points) | Convert Image to PDF | Fit to Image (default), A4 or Letter, and an optional white margin |
 | Compression Level | Compress | **Balanced** (default) keeps scans and photos sharp on screen and in print. **Strong** is for the smallest file. **Light** repacks the file and changes no image |
@@ -101,6 +110,16 @@ Already installed? Update under Settings → Community nodes to get the seven op
 | Keep Layout | Extract Text | Keeps columns and tables aligned with spaces |
 | Image Format | Render to Image | PNG or JPG |
 | Resolution (DPI) | Render to Image | 30 to 200, default 100 |
+| Watermark, Text, Image Binary Property | Add Watermark | A text watermark, or an image watermark read from a second binary field of the item (default `watermark`; the PDF stays in Binary Property) |
+| Additional Options | Add Watermark | Pages, position (nine places, or tiled across the page), opacity, rotation, layer (over or under the content); font size and colour for text, scale for an image |
+| Format, Position | Add Page Numbers | The wording, with `{n}` for the number and `{total}` for the page count, and the corner. Additional Options: start number, pages, font size, colour, margin |
+| Values From, Fields to Fill, Values (JSON) | Fill Form | **Field List** (default): one row per field, with a Checked switch for checkboxes. **JSON**: an object of field name to value, for example `{{ { "Applicant name": $json.name, "Agree to terms": true } }}` |
+| Flatten | Fill Form | Turns the filled fields into page content and removes the form, so the result can no longer be edited |
+| Strict | Fill Form, Additional Options | On (default), a field name the form does not have stops the item with the closest real names. Off skips it |
+| Text, Type, File Format | Make Barcode | The content; one of 15 symbologies (QR Code by default); PNG, SVG or PDF. Additional Options: scale, quiet zone, bar height and text line (1D codes), error correction (QR), colours, transparent background, file name |
+| Split Into Items | Get Form Fields, Read Barcodes | Off (default): one item with the whole list. On: one item per field or per barcode |
+| Additional Options | Read Barcodes | The barcode types to report, and for PDFs the pages (up to 20) and the resolution (100 to 300 dpi) |
+| Send Idempotency Key, Custom Idempotency Key | all, under Additional Options | See [Retries and idempotency](#retries-and-idempotency) |
 | Return Files As | Split, Render to Image | **ZIP File** (default) gives one item with a ZIP. **One Item per File** gives each part or page image as its own item |
 | Output Binary Property | operations that return a file | Field the result is written to (default `data`) |
 
@@ -123,12 +142,18 @@ Every output item keeps the JSON of the incoming item and adds a `quickPdf` obje
 | Render to Image, one page | The image itself, for example `report-page-2.png` |
 | Render to Image, several pages | A ZIP of images, `<name>-pages.zip`. With One Item per File: one item per page, for example `report-page-002.png`. Up to 20 pages per request |
 | Get Info | `json.info` with `pages`, `pageSizes`, `encrypted`, `metadata` and more. The input file is passed through untouched |
+| Add Watermark, Add Page Numbers, Fill Form | One PDF named after the input: `<name>-watermarked.pdf`, `<name>-numbered.pdf`, `<name>-filled.pdf` |
+| Get Form Fields | `json.fields` (each with `name`, `type`, `value`, `options`, `required`, `readOnly`, `page`), `json.count` and `json.xfa`. The form is passed through. With Split Into Items: one item per field |
+| Make Barcode | The code as `barcode.png`, `.svg` or `.pdf` (or the File Name you set), next to the item's other files |
+| Read Barcodes | `json.barcodes` (each with `page`, `type`, `text` and `position`), `json.count`, `json.pagesScanned` and `json.unit` (`pt` for a PDF, `px` for an image). The file is passed through. With Split Into Items: one item per barcode |
+
+With Split Into Items, a form without fields or a file without barcodes gives no items. Leave it off to branch on `{{ $json.count }}` instead.
 
 To loop over the parts of a Split or the pages of Render to Image, set **Return Files As** to One Item per File. Every item carries its position in `json.quickPdf.index` and the total in `json.quickPdf.count`.
 
 Scanned PDFs have no text layer, so Extract Text returns `textFound: false` for them. Run them through the OCR operation first.
 
-The conversions, Compress and OCR can take from a second to a minute or two for a large file. The node waits for the result, so the next node always gets the finished PDF.
+The conversions, Compress, OCR, Add Watermark, Add Page Numbers, Fill Form and Read Barcodes can take from a second to a minute or two for a large file. The node waits for the result, so the next node always gets the finished PDF.
 
 Page lists are forgiving: `1-3,7`, `1 - 3, 7` and one number per line all mean the same.
 
@@ -158,12 +183,22 @@ Page lists are forgiving: `1-3,7`, `1 - 3, 7` and one number per line all mean t
 
 **Split a scanned batch.** Quick PDF Tools, Split, Page Ranges `1-2,3-4,5-6`, Return Files As One Item per File → one item per document, ready for a loop or an upload node.
 
+**Stamp and number a contract.** Merge the contract and its annexes → Quick PDF Tools, Add Watermark, Text `CONFIDENTIAL` → Quick PDF Tools, Add Page Numbers, Format `Page {n} of {total}` → send for signature.
+
+**Fill a form from a CRM record.** Quick PDF Tools, Get Form Fields once, to see the field names → Quick PDF Tools, Fill Form, Values From JSON with `{{ { "Applicant name": $json.name, "Agree to terms": $json.consent } }}`, Flatten on → send or store.
+
+**QR code on a document.** Quick PDF Tools, Make Barcode with Output Binary Property `qr` → Quick PDF Tools, Add Watermark, Image, Image Binary Property `qr`, Position Bottom Right, Opacity 1, Rotation 0.
+
+**Match scans by their barcode.** Email attachment → Quick PDF Tools, Read Barcodes, Split Into Items → look up `{{ $json.text }}` in your database.
+
 **Unlock only what is locked.** Quick PDF Tools, Get Info → If `{{ $json.info.encrypted }}` → Quick PDF Tools, Unlock on the true branch → both branches continue to the same next node.
 
 Importable examples:
 
 - [Invoice PDF from an HTML template](./workflows/html-invoice-to-pdf.json): sample invoice fields, Convert HTML to PDF with a page-number footer, then Protect.
 - [Page count, first page and its text](./workflows/extract-first-page-text.json): Get Info, Extract Pages and Extract Text on a public sample file.
+- [Stamp and number a contract](./workflows/stamp-and-number-a-contract.json): CONFIDENTIAL watermark, then Page n of total on a public sample file.
+- [Fill a form and stamp a QR code on it](./workflows/fill-form-and-attach-qr-code.json): applicant data into a sample form with Fill Form (flattened), Make Barcode for a QR code, and Add Watermark with that image.
 - [Quick test](./workflows/demo-verification.json): checks the install, the credential and one Unlock.
 - [Unlock before OCR](https://quickpdftools.net/developers/oss/workflows/unlock-before-ocr-quickpdf-node.json): Google Drive download, password rule, Unlock, then your OCR or AI step.
 
@@ -181,9 +216,23 @@ The node shows the API's own message and adds a hint where there is something yo
 | 429, limit reached | The account has used its hourly or daily allowance | Wait for the window to reset or move to a higher tier |
 | 429, busy | The service is handling other files, or your account already has as many conversions running as its tier allows; this does not count against your allowance | The node waits and tries again three times by itself. If it still fails, turn on Retry On Fail in the node settings |
 
-A locked PDF tells you to run Unlock first, and a damaged one to try Repair. Convert URL to PDF only opens public web addresses: addresses inside a private network are refused.
+| 409 | An earlier attempt of the same request (same idempotency key) is still running | The node waits and asks again for about half a minute. If it still fails, run it again later: it then gets that attempt's result |
+| 422 | The idempotency key was already used for a different request | Make a custom key unique per request, clear it, or turn Send Idempotency Key off |
+
+A locked PDF tells you to run Unlock first, and a damaged one to try Repair. A misspelt form field name is answered with the closest real names. Convert URL to PDF only opens public web addresses: addresses inside a private network are refused.
 
 To keep a workflow running when one file fails, set **On Error** to Continue in the node settings. The failed item keeps its data and its file and gets an `error` field, so an error branch can still work with it.
+
+## Retries and idempotency
+
+Every request the node sends carries an `Idempotency-Key` header. The service answers a repeat of a request it has already handled (same key, same content) with the first outcome: for the conversions and the other operations that run as jobs, the same job and file, with no new job and no new charge; for the operations that answer at once, the same answer, the first three repeats free. A request that failed is not remembered, so a retry after a real error runs normally. Items answered from an earlier attempt have `json.quickPdf.replayed: true`.
+
+The node makes the key from the workflow, the execution, the node's name, the item, the operation and a fingerprint of the whole request (the file and every option). So:
+
+- **Retry On Fail** and a retry after a dropped connection repeat the same request in the same execution, with the same key: they get the first attempt's result instead of a second run.
+- A new execution, another item, another node or a different file or option is a different key, so it always runs. A node inside a loop that sees the same item index with different files sends different keys.
+
+Under **Additional Options** you can turn **Send Idempotency Key** off, or set a **Custom Idempotency Key**, for example `order-{{ $json.orderId }}-invoice`, to tie the request to your own ID across executions. A custom key must be unique per request: reusing it for a different file or different options is refused (422). Keys are remembered for 24 hours.
 
 ## Limits and plans
 
@@ -195,7 +244,7 @@ Limits apply per account, across all of its API keys. Each run of the node on on
 | Automation | 120 | 3,000 | 15 MiB | 3 |
 | Pipeline | 300 | 15,000 | 25 MiB | 10 |
 
-The Included tier comes with every account. A new account also gets 200 extra requests during its first 14 days, so there is room to build and test a workflow before choosing a tier. Every operation counts as one request, whatever the size of the file. "Conversions at a time" covers the HTML, URL, Markdown and Office conversions, Compress and OCR; one node works through its items one after another, so it stays within that by itself. Prices are on the [plans page](https://quickpdftools.net/plans/).
+The Included tier comes with every account. A new account also gets 200 extra requests during its first 14 days, so there is room to build and test a workflow before choosing a tier. Every operation counts as one request, whatever the size of the file. "Conversions at a time" covers the HTML, URL, Markdown and Office conversions, Compress, OCR, Add Watermark, Add Page Numbers, Fill Form and Read Barcodes; one node works through its items one after another, so it stays within that by itself. Prices are on the [plans page](https://quickpdftools.net/plans/).
 
 ## Privacy
 
@@ -211,7 +260,7 @@ npm run build
 npm run validate
 ```
 
-`npm run test:operations` runs all eighteen operations of the built node against an API you point it at, and `npm run test:jobs` checks how the node waits for a conversion, with no API needed. See [docs/local-testing.md](./docs/local-testing.md) for that and for a local n8n in Docker, [CONTRIBUTING.md](./CONTRIBUTING.md) for how to propose a change, and [docs/releasing.md](./docs/releasing.md) for how a release reaches npm. Changes per version are in the [changelog](./CHANGELOG.md).
+`npm run test:operations` runs all twenty-four operations of the built node against an API you point it at, and `npm run test:jobs` checks what the node sends for each operation, how it waits for a job, and its idempotency keys, with no API needed. See [docs/local-testing.md](./docs/local-testing.md) for that and for a local n8n in Docker, [CONTRIBUTING.md](./CONTRIBUTING.md) for how to propose a change, and [docs/releasing.md](./docs/releasing.md) for how a release reaches npm. Changes per version are in the [changelog](./CHANGELOG.md).
 
 ## Support
 
