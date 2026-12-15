@@ -7,8 +7,8 @@
  * Env: QUICKPDF_API_KEY (or QPDF_API_KEY), a key starting with qpdf_live_
  *      QUICKPDF_API_BASE (or QPDF_API_BASE), default https://api.quickpdftools.net
  *
- * The run makes about 70 requests, and the conversions (HTML, URL, Markdown, Office, OCR, compress)
- * need the API's worker. Set QUICKPDF_TEST_URL to a public page to also run Convert URL to PDF.
+ * The run makes about 230 requests, and the conversions (HTML, URL, Markdown, Office, OCR, compress,
+ * watermark, page numbers, fill form, read barcodes) need the API's worker. Set QUICKPDF_TEST_URL to a public page to also run Convert URL to PDF.
  * Point it at a local or staging API, or use a key on a paid tier: the Included tier allows
  * 5 requests an hour.
  */
@@ -32,7 +32,7 @@ if (!apiKey) {
   process.exit(0);
 }
 
-const { run, requests } = createRunner({ apiBase, apiKey });
+const { run, requests, log } = createRunner({ apiBase, apiKey });
 
 const isZip = (buffer) => buffer.subarray(0, 2).toString("latin1") === "PK";
 /** Number of files in a ZIP, read from its central directory entries. */
@@ -612,6 +612,317 @@ await check("A conversion that fails on one item does not stop the others with C
   assert.equal(out.length, 2);
   assert.ok(out[0].json.error);
   assert.ok(isPdf(bytesOf(out[1])));
+});
+
+// ---- 0.4.0: watermark, page numbers, forms and barcodes. Watermark, page numbers, Fill Form and
+// Read Barcodes run as jobs; with API_V1_JOB_WAIT_MS=1 on the API every one of them answers 202. ----
+
+await check("Add Watermark puts the text on every page as real text", async () => {
+  // Level text, so text extraction reads it as one word (turned text comes out letter by letter).
+  const [item] = await run(
+    { operation: "watermark", watermarkText: "CONFIDENTIAL", watermarkOptions: { opacity: 0.2, position: "center", rotation: 0, color: "#cc0000" } },
+    input(),
+  );
+  assert.equal(item.binary.data.fileName, "report-watermarked.pdf");
+  assert.equal(item.json.id, 7);
+  const out = bytesOf(item);
+  assert.equal(await pageCountOf(out), 5);
+  const text = await textOf(out);
+  assert.equal(text.split("CONFIDENTIAL").length - 1, 5, "once per page");
+  assert.match(text, /Report page 5/, "the page content stays");
+});
+
+await check("Add Watermark on listed pages, tiled and under the content", async () => {
+  const [item] = await run(
+    { operation: "watermark", watermarkText: "DRAFT", watermarkOptions: { pages: "2, 4", position: "tile", layer: "under", rotation: 0, fontSize: 24 } },
+    input(),
+  );
+  const [, page2, page3] = await Promise.all([1, 2, 3].map(async (page) => {
+    const [one] = await run({ operation: "extractText", pages: String(page) }, [{ json: {}, binary: { data: item.binary.data } }]);
+    return one.json.text;
+  }));
+  assert.match(page2, /DRAFT/);
+  assert.doesNotMatch(page3, /DRAFT/);
+});
+
+await check("Add Watermark with an image from a second binary field", async () => {
+  const logo = makePhotoPng(120, 60);
+  const items = [{ json: {}, binary: { data: binaryOf(five, "contract.pdf"), logo: binaryOf(logo, "logo.png", "image/png") } }];
+  const [item] = await run(
+    { operation: "watermark", watermarkSource: "image", watermarkImageProperty: "logo", watermarkOptions: { scale: 0.25, position: "bottom-right", opacity: 0.5 } },
+    items,
+  );
+  const out = bytesOf(item);
+  assert.equal(item.binary.data.fileName, "contract-watermarked.pdf");
+  assert.equal(await pageCountOf(out), 5);
+  assert.ok(out.length > five.length + 1000, "the image is in the file");
+  assert.ok(item.binary.logo, "the image stays on the item");
+});
+
+await check("Add Watermark with text the standard fonts cannot draw explains why", async () => {
+  await assert.rejects(run({ operation: "watermark", watermarkText: "机密" }, input()), (error) => {
+    assert.equal(error.httpCode, "400");
+    assert.match(error.description, /Latin script/);
+    return true;
+  });
+});
+
+await check("Add Page Numbers writes the format with {n} and {total}", async () => {
+  const [item] = await run({ operation: "addPageNumbers", pageNumberFormat: "Page {n} of {total}", pageNumberPosition: "top-right" }, input());
+  assert.equal(item.binary.data.fileName, "report-numbered.pdf");
+  const text = await textOf(bytesOf(item));
+  for (let n = 1; n <= 5; n++) assert.match(text, new RegExp(`Page ${n} of 5`));
+});
+
+await check("Add Page Numbers from a start number on the listed pages only", async () => {
+  const [item] = await run(
+    { operation: "addPageNumbers", pageNumberFormat: "- {n} -", pageNumberOptions: { start: 10, pages: "2-5", fontSize: 12, margin: 20, color: "#333333" } },
+    input(),
+  );
+  const text = await textOf(bytesOf(item));
+  assert.match(text, /- 10 -/);
+  assert.match(text, /- 13 -/);
+  assert.doesNotMatch(text, /- 14 -/);
+});
+
+const formPdf = fixture("form.pdf");
+const formInput = (buffer = formPdf) => [{ json: { applicant: "Jane Doe" }, binary: { data: binaryOf(buffer, "application.pdf") } }];
+const fieldsOf = async (buffer) => {
+  const [item] = await run({ operation: "getFormFields" }, formInput(buffer));
+  return Object.fromEntries(item.json.fields.map((field) => [field.name, field]));
+};
+
+let formOptions;
+await check("Get Form Fields lists the fields of a form in one item", async () => {
+  const [item] = await run({ operation: "getFormFields" }, formInput());
+  assert.deepEqual(item.json.fields.map((field) => field.name), ["Applicant name", "Agree to terms", "Department", "Plan"]);
+  assert.equal(item.json.count, 4);
+  assert.equal(item.json.applicant, "Jane Doe", "the incoming JSON stays");
+  assert.ok(item.binary.data, "the form stays on the item");
+  formOptions = Object.fromEntries(item.json.fields.map((field) => [field.name, field]));
+});
+
+await check("Get Form Fields can split into one item per field", async () => {
+  const out = await run({ operation: "getFormFields", splitIntoItems: true }, formInput());
+  assert.equal(out.length, 4);
+  assert.deepEqual(out.map((item) => item.json.type), [formOptions?.["Applicant name"].type, "checkbox", formOptions?.Department.type, formOptions?.Plan.type]);
+  assert.deepEqual(out.map((item) => item.pairedItem), [{ item: 0 }, { item: 0 }, { item: 0 }, { item: 0 }]);
+  const [none] = await run({ operation: "getFormFields" }, input());
+  assert.equal(none.json.count, 0, "a PDF without a form has an empty list");
+  assert.deepEqual(await run({ operation: "getFormFields", splitIntoItems: true }, input()), []);
+});
+
+let filledForm;
+await check("Fill Form from the field list, then Get Form Fields shows the values", async () => {
+  assert.ok(formOptions, "needs the fields from the previous check");
+  const department = formOptions.Department.options.at(-1);
+  const plan = formOptions.Plan.options.at(-1);
+  const formValues = {
+    field: [
+      { name: "Applicant name", type: "text", value: "Jane Doe" },
+      { name: "Agree to terms", type: "checkbox", checked: true },
+      { name: "Department", type: "text", value: department },
+      { name: "Plan", type: "text", value: plan },
+    ],
+  };
+  const [item] = await run({ operation: "fillForm", formValues }, formInput());
+  assert.equal(item.binary.data.fileName, "application-filled.pdf");
+  filledForm = bytesOf(item);
+  const fields = await fieldsOf(filledForm);
+  assert.equal(fields["Applicant name"].value, "Jane Doe");
+  assert.equal(fields["Agree to terms"].value, true);
+  assert.equal(fields.Department.value, department);
+  assert.equal(fields.Plan.value, plan);
+});
+
+await check("Fill Form from JSON with a checkbox set to false, flattened: the values are page text and the form is gone", async () => {
+  assert.ok(filledForm, "needs the filled form from the previous check");
+  const [unchecked] = await run(
+    { operation: "fillForm", formValuesSource: "json", formValuesJson: { "Agree to terms": false, "Applicant name": "Ann Example" } },
+    formInput(filledForm),
+  );
+  const fields = await fieldsOf(bytesOf(unchecked));
+  assert.equal(fields["Agree to terms"].value, false);
+  assert.equal(fields["Applicant name"].value, "Ann Example");
+  const [flat] = await run(
+    { operation: "fillForm", formValuesSource: "json", formValuesJson: JSON.stringify({ "Applicant name": "Flat Person" }), flatten: true },
+    formInput(),
+  );
+  const [listed] = await run({ operation: "getFormFields" }, formInput(bytesOf(flat)));
+  assert.equal(listed.json.count, 0);
+  assert.match(await textOf(bytesOf(flat)), /Flat Person/);
+});
+
+await check("Fill Form with a misspelt name suggests the real one, and Strict off skips it", async () => {
+  await assert.rejects(run({ operation: "fillForm", formValues: { field: [{ name: "Applicant nmae", type: "text", value: "x" }] } }, formInput()), (error) => {
+    assert.equal(error.httpCode, "400");
+    assert.match(error.message, /did you mean "Applicant name"\?/);
+    assert.match(error.description, /Get Form Fields/);
+    assert.doesNotMatch(`${error.message} ${error.description}`, /\/api\/|strict=false/);
+    return true;
+  });
+  const [item] = await run(
+    {
+      operation: "fillForm",
+      formValues: { field: [{ name: "Applicant nmae", type: "text", value: "x" }, { name: "Applicant name", type: "text", value: "Kept" }] },
+      fillFormOptions: { strict: false },
+    },
+    formInput(),
+  );
+  assert.equal((await fieldsOf(bytesOf(item)))["Applicant name"].value, "Kept");
+});
+
+await check("Fill Form on a PDF without a form says so", async () => {
+  await assert.rejects(run({ operation: "fillForm", formValues: { field: [{ name: "a", type: "text", value: "b" }] } }, input()), (error) => {
+    assert.equal(error.httpCode, "400");
+    assert.match(error.message, /no form fields/i);
+    return true;
+  });
+});
+
+const isPng = (buffer) => buffer.subarray(1, 4).toString("latin1") === "PNG";
+
+let qrPng;
+await check("Make Barcode makes a QR code as PNG without any input file", async () => {
+  const [item] = await run({ operation: "makeBarcode", barcodeText: "https://quickpdftools.net/invoice/1042" }, [{ json: { invoice: 1042 } }]);
+  assert.equal(item.binary.data.fileName, "barcode.png");
+  assert.equal(item.binary.data.mimeType, "image/png");
+  assert.equal(item.json.invoice, 1042);
+  qrPng = bytesOf(item);
+  assert.ok(isPng(qrPng));
+});
+
+await check("Make Barcode as SVG and PDF, an EAN-13 gets its check digit", async () => {
+  const [svgItem] = await run(
+    { operation: "makeBarcode", barcodeText: "400638133393", barcodeType: "ean13", barcodeFormat: "svg", barcodeOptions: { includeText: true, height: 15, fileName: "product" } },
+    [{ json: {} }],
+  );
+  assert.equal(svgItem.binary.data.fileName, "product.svg");
+  assert.equal(svgItem.binary.data.mimeType, "image/svg+xml");
+  assert.match(bytesOf(svgItem).toString("utf8"), /<svg/);
+  const [pdfItem] = await run(
+    { operation: "makeBarcode", barcodeText: "ABC-123", barcodeType: "code128", barcodeFormat: "pdf", outputBinaryPropertyName: "code", barcodeOptions: { scale: 2, color: "#003366", transparent: true } },
+    [{ json: {} }],
+  );
+  assert.equal(pdfItem.binary.code.mimeType, "application/pdf");
+  assert.ok(isPdf(bytesOf(pdfItem, "code")));
+  const [read] = await run({ operation: "readBarcodes", binaryPropertyName: "code" }, [{ json: {}, binary: { code: pdfItem.binary.code } }]);
+  assert.equal(read.json.barcodes[0].text, "ABC-123");
+  assert.equal(read.json.barcodes[0].type, "code128");
+});
+
+await check("Make Barcode with a wrong check digit says which digit is right", async () => {
+  await assert.rejects(run({ operation: "makeBarcode", barcodeText: "4006381333932", barcodeType: "ean13" }, [{ json: {} }]), (error) => {
+    assert.equal(error.httpCode, "400");
+    assert.match(error.message, /check digit .* is 1/);
+    return true;
+  });
+});
+
+await check("Round trip: Make Barcode, then Read Barcodes gives the same text, from a PNG and from a PDF", async () => {
+  assert.ok(qrPng, "needs the QR code from an earlier check");
+  const [fromImage] = await run({ operation: "readBarcodes", readBarcodeOptions: { types: ["qrcode"] } }, [{ json: {}, binary: { data: binaryOf(qrPng, "qr.png", "image/png") } }]);
+  assert.equal(fromImage.json.count, 1);
+  assert.equal(fromImage.json.barcodes[0].text, "https://quickpdftools.net/invoice/1042");
+  assert.equal(fromImage.json.unit, "px");
+  const [asPdf] = await run({ operation: "convertImage", imagePageSize: "a4", imageMargin: 72 }, [{ json: {}, binary: { data: binaryOf(qrPng, "qr.png", "image/png") } }]);
+  const twoPages = await run({ operation: "merge" }, [{ json: {}, binary: { data: asPdf.binary.data } }, { json: {}, binary: { data: binaryOf(two, "b.pdf") } }]);
+  const [fromPdf] = await run({ operation: "readBarcodes", readBarcodeOptions: { pages: "1-2", dpi: 150 } }, [{ json: { id: 9 }, binary: { data: twoPages[0].binary.data } }]);
+  assert.equal(fromPdf.json.count, 1);
+  assert.equal(fromPdf.json.barcodes[0].page, 1);
+  assert.equal(fromPdf.json.barcodes[0].text, "https://quickpdftools.net/invoice/1042");
+  assert.equal(fromPdf.json.id, 9);
+});
+
+await check("Read Barcodes splits into one item per barcode, and finds nothing on a text page", async () => {
+  const codes = [];
+  for (const text of ["FIRST-1", "SECOND-2"]) {
+    const [made] = await run({ operation: "makeBarcode", barcodeText: text, barcodeType: "code128", barcodeFormat: "pdf" }, [{ json: {} }]);
+    codes.push({ json: {}, binary: { data: made.binary.data } });
+  }
+  const [both] = await run({ operation: "merge" }, codes);
+  const out = await run({ operation: "readBarcodes", splitIntoItems: true }, [{ json: {}, binary: { data: both.binary.data } }]);
+  assert.deepEqual(out.map((item) => [item.json.page, item.json.text]), [[1, "FIRST-1"], [2, "SECOND-2"]]);
+  assert.deepEqual(out.map((item) => item.json.quickPdf.count), [2, 2]);
+  const [none] = await run({ operation: "readBarcodes" }, input());
+  assert.equal(none.json.count, 0);
+  assert.deepEqual(await run({ operation: "readBarcodes", splitIntoItems: true }, input()), []);
+});
+
+await check("Idempotency: Retry On Fail after a lost answer gets the first attempt's result, not a second job", async () => {
+  const before = log().length;
+  const parameters = { operation: "watermark", watermarkText: "COPY" };
+  const executionId = `retry-${process.pid}-${Date.now()}`;
+  // The first attempt reaches the service, but its answer is lost on the way back.
+  await assert.rejects(run(parameters, input(), { executionId, dropResponse: (call) => call.method === "POST" }), /socket hang up|closed unexpectedly/);
+  // n8n runs the node again in the same execution: same key, same body.
+  const [retry] = await run(parameters, input(), { executionId });
+  assert.equal(retry.json.quickPdf.replayed, true, "answered from the first attempt");
+  assert.equal(await pageCountOf(bytesOf(retry)), 5);
+  const posts = log().slice(before).filter((call) => call.method === "POST" && call.url.endsWith("/watermark"));
+  assert.equal(posts.length, 2);
+  assert.match(posts[0].headers["Idempotency-Key"], /^n8n-[0-9a-f]{64}$/);
+  assert.equal(posts[1].headers["Idempotency-Key"], posts[0].headers["Idempotency-Key"]);
+  assert.equal(posts[1].responseHeaders["idempotent-replayed"], "true");
+  // Another execution is a new request with a new key.
+  const [next] = await run(parameters, input());
+  assert.equal(next.json.quickPdf.replayed, undefined);
+  assert.notEqual(log().filter((call) => call.method === "POST").at(-1).headers["Idempotency-Key"], posts[0].headers["Idempotency-Key"]);
+});
+
+await check("Idempotency: an operation that answers at once is run again on a retry and marked as a repeat", async () => {
+  const executionId = `retry-sync-${process.pid}-${Date.now()}`;
+  await assert.rejects(run({ operation: "getFormFields" }, formInput(), { executionId, dropResponse: (call) => call.method === "POST" }), /socket hang up|closed unexpectedly/);
+  const [retry] = await run({ operation: "getFormFields" }, formInput(), { executionId });
+  assert.equal(retry.json.quickPdf.replayed, true);
+  assert.equal(retry.json.count, 4);
+});
+
+await check("Idempotency: a repeat after the first result was already fetched runs again with a renewed key", async () => {
+  // A job's file is deleted once it is downloaded from the job, so a later repeat cannot be answered
+  // from it (410 job_expired): the node renews a key it made itself and runs the request again.
+  // When the API answered at once, the file is kept for the key and the repeat is a replay.
+  const before = log().length;
+  const executionId = `repeat-${process.pid}-${Date.now()}`;
+  const parameters = { operation: "addPageNumbers", pageNumberFormat: "{n} / {total}" };
+  const [first] = await run(parameters, input(), { executionId });
+  const [again] = await run(parameters, input(), { executionId });
+  assert.match(await textOf(bytesOf(again)), /5\s*\/\s*5/);
+  const calls = log().slice(before);
+  const viaJob = calls.some((call) => call.url.includes("/api/v1/jobs/"));
+  const posts = calls.filter((call) => call.method === "POST");
+  if (viaJob) {
+    assert.equal(again.json.quickPdf.replayed, undefined);
+    assert.ok(posts.some((call) => call.status === 410), "the repeat was told the job is gone");
+    assert.notEqual(posts.at(-1).headers["Idempotency-Key"], posts[0].headers["Idempotency-Key"], "and sent with a renewed key");
+  } else {
+    assert.equal(again.json.quickPdf.replayed, true);
+    assert.deepEqual(bytesOf(again), bytesOf(first));
+  }
+});
+
+await check("Idempotency: a custom key used for a different request is refused with 422 and a clear message", async () => {
+  const key = `custom-${process.pid}-${Date.now()}`;
+  await run({ operation: "watermark", watermarkText: "ONE", watermarkOptions: { idempotencyKey: key } }, input());
+  await assert.rejects(run({ operation: "watermark", watermarkText: "TWO", watermarkOptions: { idempotencyKey: key } }, input()), (error) => {
+    assert.equal(error.httpCode, "422");
+    assert.equal(error.message, "This idempotency key was already used for a different request");
+    assert.match(error.description, /unique per request/);
+    return true;
+  });
+  // Turned off, the same request runs again as a new one.
+  const [fresh] = await run({ operation: "watermark", watermarkText: "TWO", watermarkOptions: { sendIdempotencyKey: false } }, input());
+  assert.equal(fresh.json.quickPdf.replayed, undefined);
+  assert.equal(log().at(-1).method === "POST" ? log().at(-1).headers["Idempotency-Key"] : undefined, undefined);
+});
+
+await check("A new operation that fails on one item does not stop the others with Continue On Fail", async () => {
+  const items = [...formInput(), ...input(two, "plain.pdf")];
+  const out = await run({ operation: "fillForm", formValues: { field: [{ name: "Applicant name", type: "text", value: "Z" }] } }, items, { continueOnFail: true });
+  assert.equal(out.length, 2);
+  assert.ok(isPdf(bytesOf(out[0])));
+  assert.match(out[1].json.error, /no form fields/i);
+  assert.equal(out[1].binary.data.fileName, "plain.pdf");
 });
 
 console.log(`test-operations: ${requests()} requests, ${failures ? `${failures} FAILED` : "all passed"}`);

@@ -1,8 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.QuickPdf = void 0;
+const crypto_1 = require("crypto");
 const n8n_workflow_1 = require("n8n-workflow");
 const OPERATIONS = {
+    addPageNumbers: { path: "page-numbers", result: "pdf", suffix: "-numbered" },
     compress: { path: "compress", result: "pdf", suffix: "-compressed" },
     convertHtml: { path: "from-html", result: "pdf", suffix: "" },
     convertImage: { path: "from-image", result: "pdf", suffix: "" },
@@ -12,17 +14,23 @@ const OPERATIONS = {
     deletePages: { path: "delete-pages", result: "pdf", suffix: "-pages-deleted" },
     extractPages: { path: "extract-pages", result: "pdf", suffix: "-extracted" },
     extractText: { path: "to-text", result: "text", suffix: "" },
+    fillForm: { path: "fill-form", result: "pdf", suffix: "-filled" },
+    getFormFields: { path: "form-fields", result: "json", suffix: "" },
     getInfo: { path: "info", result: "info", suffix: "" },
+    makeBarcode: { path: "barcode", result: "barcode", suffix: "" },
     merge: { path: "merge", result: "pdf", suffix: "" },
     ocr: { path: "ocr", result: "pdf", suffix: "-ocr" },
     protect: { path: "protect", result: "pdf", suffix: "-protected" },
+    readBarcodes: { path: "read-barcodes", result: "json", suffix: "" },
     renderImage: { path: "to-image", result: "image", suffix: "-pages" },
     repair: { path: "repair", result: "pdf", suffix: "-repaired" },
     rotate: { path: "rotate", result: "pdf", suffix: "-rotated" },
     split: { path: "split", result: "zip", suffix: "-split" },
     unlock: { path: "unlock", result: "pdf", suffix: "-unlocked" },
+    watermark: { path: "watermark", result: "pdf", suffix: "-watermarked" },
 };
 const FILE_RESULT_OPERATIONS = [
+    "addPageNumbers",
     "compress",
     "convertHtml",
     "convertImage",
@@ -31,6 +39,8 @@ const FILE_RESULT_OPERATIONS = [
     "convertUrl",
     "deletePages",
     "extractPages",
+    "fillForm",
+    "makeBarcode",
     "merge",
     "ocr",
     "protect",
@@ -39,11 +49,29 @@ const FILE_RESULT_OPERATIONS = [
     "rotate",
     "split",
     "unlock",
+    "watermark",
 ];
 /** Operations that print text or a web address with a browser. They read no file from the item. */
 const RENDER_OPERATIONS = ["convertHtml", "convertMarkdown", "convertUrl"];
-/** Operations that read their input from a binary field of the item. */
-const FILE_INPUT_OPERATIONS = Object.keys(OPERATIONS).filter((operation) => !RENDER_OPERATIONS.includes(operation));
+/** Operations that read their input from a binary field of the item. Make Barcode works from its fields alone. */
+const FILE_INPUT_OPERATIONS = Object.keys(OPERATIONS).filter((operation) => !RENDER_OPERATIONS.includes(operation) && operation !== "makeBarcode");
+/** Operations that answer with JSON, which can be split into one item per entry. */
+const JSON_LIST_OPERATIONS = ["getFormFields", "readBarcodes"];
+/**
+ * The "Additional Options" collection of each operation. Every operation has exactly one, and every
+ * one of them holds the idempotency settings; the operations not listed here use "options".
+ */
+const OPTIONS_COLLECTION = {
+    addPageNumbers: "pageNumberOptions",
+    convertHtml: "renderOptions",
+    convertMarkdown: "renderOptions",
+    convertUrl: "renderOptions",
+    fillForm: "fillFormOptions",
+    makeBarcode: "barcodeOptions",
+    readBarcodes: "readBarcodeOptions",
+    watermark: "watermarkOptions",
+};
+const GENERIC_OPTIONS_OPERATIONS = Object.keys(OPERATIONS).filter((operation) => !OPTIONS_COLLECTION[operation]);
 /** Operations that can take several files and give one PDF: the least number of files each needs. */
 const MULTI_FILE_MINIMUM = { merge: 2, convertImage: 1 };
 /**
@@ -58,6 +86,17 @@ const BUSY_RETRY_WAITS_MS = [2000, 4000, 6000];
  */
 const JOB_POLL_MS = 1500;
 const JOB_TIMEOUT_MS = 10 * 60 * 1000;
+/**
+ * Idempotency-Key: the API answers a repeat of a request (same key, same body) with the first
+ * request's outcome, so a retry never makes a second job or a second charge. While the first is
+ * still running it answers 409 idempotency_in_progress with Retry-After; the node waits and asks
+ * again this many times.
+ */
+const IN_PROGRESS_RETRIES = 15;
+const IN_PROGRESS_WAIT_MS = { min: 1000, max: 10000, fallback: 2000 };
+const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
+/** The 15 symbologies Make Barcode draws, and the ones it draws in two dimensions (no bar height, no text line). */
+const MATRIX_BARCODES = ["qrcode", "datamatrix", "pdf417", "azteccode"];
 const KEYS_URL = "https://quickpdftools.net/developers/?utm_source=n8n&utm_medium=node&utm_campaign=error#keys";
 const PLANS_URL = "https://quickpdftools.net/plans/?utm_source=n8n&utm_medium=node&utm_campaign=error";
 /** HTTP status of a failed request, whichever shape the n8n helper threw. */
@@ -177,15 +216,81 @@ const OFFICE_EXTENSION_BY_TYPE = {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
 };
+/** Operation names by API path, for messages that name another operation. */
+const OPERATION_LABELS = {
+    "form-fields": "Get Form Fields",
+    "fill-form": "Fill Form",
+    "read-barcodes": "Read Barcodes",
+    barcode: "Make Barcode",
+    unlock: "Unlock",
+    repair: "Repair",
+    split: "Split",
+};
 /** What the API says, without the parts that only make sense to someone calling it by hand. */
 function cleanApiMessage(message) {
     return message
         .replace(/\s*(?:Unlock it first with|Try) \/api\/v1\/pdf\/[a-z-]+(?: first)?\./i, "")
         .replace(/\s*Send "pages" to group them\./i, "")
+        .replace(/\s*Names are fully qualified, as \/api\/v1\/pdf\/form-fields lists them; send strict=false to skip unknown names\./i, " Names are the full names Get Form Fields lists.")
+        .replace(/Call \/api\/v1\/pdf\/form-fields to list them\./i, "Get Form Fields lists them.")
+        .replace(/or flatten=true to flatten/i, "or turn on Flatten to flatten")
+        .replace(/\/api\/v1\/pdf\/([a-z-]+)/g, (path, name) => OPERATION_LABELS[name] || name)
         .trim();
 }
+/**
+ * A stable fingerprint of a request body: every part of the form, in order, with its name, file
+ * name, type and bytes. Two requests with the same fingerprint are the same request.
+ */
+async function formFingerprint(form) {
+    const hash = (0, crypto_1.createHash)("sha256");
+    for (const [name, value] of form.entries()) {
+        hash.update(`${name}\0`);
+        if (typeof value === "string") {
+            hash.update(`text\0${Buffer.byteLength(value)}\0`);
+            hash.update(value);
+        }
+        else {
+            const bytes = Buffer.from(await value.arrayBuffer());
+            hash.update(`file\0${value.name}\0${value.type}\0${bytes.length}\0`);
+            hash.update(bytes);
+        }
+        hash.update("\0");
+    }
+    return hash.digest("hex");
+}
+/** "#808080", "808080" or "#ABCDEF" as the API takes it ("#808080"), or null when it is not a colour. */
+function normalizeColor(raw) {
+    const text = String(raw !== null && raw !== void 0 ? raw : "").trim();
+    if (!/^#?[0-9a-fA-F]{6}$/.test(text))
+        return null;
+    return `#${text.replace(/^#/, "").toLowerCase()}`;
+}
 /** Plain-language help for the failures a workflow builder can act on. */
-function describeFailure(statusCode, code) {
+function describeFailure(statusCode, code, operation) {
+    if (code === "idempotency_in_progress") {
+        return "An earlier attempt of this same request is still running on the service, and the node waited for it. Run the node again in a minute: it then gets that attempt's result instead of starting a second one.";
+    }
+    if (code === "idempotency_mismatch") {
+        return 'The Idempotency-Key was already used in the last 24 hours for a different request. A custom key must be unique per request, for example built from the item\'s ID. Clear "Custom Idempotency Key" under Additional Options to let the node make one, or turn "Send Idempotency Key" off.';
+    }
+    if (code === "invalid_idempotency_key") {
+        return 'A custom idempotency key is 1 to 255 printable characters without spaces. Check "Custom Idempotency Key" under Additional Options.';
+    }
+    if (code === "job_expired") {
+        return 'The result of the earlier request with this idempotency key is no longer stored. Use a new custom key, or clear "Custom Idempotency Key" under Additional Options.';
+    }
+    if (code === "unknown_field" || code === "no_form_fields") {
+        return 'Run Get Form Fields on the same file to see the exact field names. To skip names the form does not have, turn off "Strict" under Additional Options.';
+    }
+    if (code === "unsupported_text") {
+        return "Watermarks, page numbers and form values are set in the standard PDF fonts, which draw Latin script (Windows-1252, and Central European letters in forms). Other scripts and emoji are not supported yet.";
+    }
+    if (code === "unsupported_image" || (code === "image_too_large" && operation === "watermark")) {
+        return 'The watermark image is read from "Image Binary Property" and must be a PNG or JPEG of up to 5 MiB and 25 megapixels.';
+    }
+    if (code === "unsupported_input" && operation === "readBarcodes") {
+        return "Read Barcodes takes PDF, PNG and JPEG files.";
+    }
     if (code === "encrypted_pdf") {
         return "Run the file through the Unlock operation first, with its password.";
     }
@@ -233,6 +338,20 @@ function describeFailure(statusCode, code) {
     }
     return undefined;
 }
+const CUSTOM_IDEMPOTENCY_KEY_OPTION = {
+    displayName: "Custom Idempotency Key",
+    name: "idempotencyKey",
+    type: "string",
+    default: "",
+    description: "Leave empty for a key the node makes from the execution, this node, the item and the request. A key you set must be unique per request, for example built from the item's ID, and is remembered by the service for 24 hours.",
+};
+const SEND_IDEMPOTENCY_KEY_OPTION = {
+    displayName: "Send Idempotency Key",
+    name: "sendIdempotencyKey",
+    type: "boolean",
+    default: true,
+    description: "Whether to send an Idempotency-Key header, so that a retry of the same item (Retry On Fail, a dropped connection) gets the first attempt's result instead of running and being charged twice",
+};
 class QuickPdf {
     constructor() {
         this.description = {
@@ -245,7 +364,7 @@ class QuickPdf {
             group: ["transform"],
             version: [1],
             subtitle: '={{$parameter["operation"]}}',
-            description: "Convert HTML, web pages, Markdown, Office files and images to PDF, compress, OCR, merge, split, rotate, unlock, protect and repair PDFs. Works on n8n Cloud.",
+            description: "Convert HTML, web pages, Markdown, Office files and images to PDF, watermark, number pages, fill forms, make and read barcodes, compress, OCR, merge, split, unlock and protect PDFs. Works on n8n Cloud.",
             defaults: { name: "Quick PDF" },
             usableAsTool: true,
             inputs: ["main" /* NodeConnectionType.Main */],
@@ -278,6 +397,18 @@ class QuickPdf {
                         },
                     },
                     options: [
+                        {
+                            name: "Add Page Numbers",
+                            value: "addPageNumbers",
+                            description: 'Number the pages with your own wording, such as "Page {n} of {total}"',
+                            action: "Add page numbers to a PDF",
+                        },
+                        {
+                            name: "Add Watermark",
+                            value: "watermark",
+                            description: "Put a text or image watermark on every page or on the pages you list",
+                            action: "Add a watermark to a PDF",
+                        },
                         {
                             name: "Compress",
                             value: "compress",
@@ -333,10 +464,28 @@ class QuickPdf {
                             action: "Extract text from a PDF",
                         },
                         {
+                            name: "Fill Form",
+                            value: "fillForm",
+                            description: "Fill the fields of a PDF form, and flatten it if you like",
+                            action: "Fill in a PDF form",
+                        },
+                        {
+                            name: "Get Form Fields",
+                            value: "getFormFields",
+                            description: "List the fillable fields of a PDF form with their names, types, values and options",
+                            action: "Get the form fields of a PDF",
+                        },
+                        {
                             name: "Get Info",
                             value: "getInfo",
                             description: "Read page count, page sizes, encryption status and document properties",
                             action: "Get info about a PDF",
+                        },
+                        {
+                            name: "Make Barcode",
+                            value: "makeBarcode",
+                            description: "Make a QR code or one of 14 other barcodes as a PNG, SVG or PDF file",
+                            action: "Make a barcode or QR code",
                         },
                         {
                             name: "Merge",
@@ -355,6 +504,12 @@ class QuickPdf {
                             value: "protect",
                             description: "Encrypt a PDF with a password (AES-256)",
                             action: "Encrypt a PDF with a password",
+                        },
+                        {
+                            name: "Read Barcodes",
+                            value: "readBarcodes",
+                            description: "Find and decode the barcodes and QR codes in a PDF or an image",
+                            action: "Read barcodes from a PDF or image",
                         },
                         {
                             name: "Render to Image",
@@ -505,6 +660,301 @@ class QuickPdf {
                     description: "Address of the page to print. It must be a public http or https address; pages behind a login or on a private network cannot be reached.",
                 },
                 {
+                    displayName: "Watermark",
+                    name: "watermarkSource",
+                    type: "options",
+                    required: true,
+                    noDataExpression: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["watermark"],
+                        },
+                    },
+                    options: [
+                        { name: "Image", value: "image", description: "A PNG or JPEG from a binary field of the item, such as a logo or a stamp" },
+                        { name: "Text", value: "text", description: "A line of text, such as CONFIDENTIAL or DRAFT" },
+                    ],
+                    default: "text",
+                },
+                {
+                    displayName: "Text",
+                    name: "watermarkText",
+                    type: "string",
+                    default: "",
+                    required: true,
+                    placeholder: "CONFIDENTIAL",
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["watermark"],
+                            watermarkSource: ["text"],
+                        },
+                    },
+                    description: "The watermark text, one line of up to 200 characters. Latin letters, digits and common punctuation.",
+                },
+                {
+                    displayName: "Image Binary Property",
+                    name: "watermarkImageProperty",
+                    type: "string",
+                    default: "watermark",
+                    required: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["watermark"],
+                            watermarkSource: ["image"],
+                        },
+                    },
+                    description: "Name of the binary field of the item that holds the watermark image, a PNG or JPEG of up to 5 MiB. The PDF stays in Binary Property.",
+                },
+                {
+                    displayName: "Format",
+                    name: "pageNumberFormat",
+                    type: "string",
+                    default: "{n}",
+                    required: true,
+                    placeholder: "Page {n} of {total}",
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["addPageNumbers"],
+                        },
+                    },
+                    description: "The text of each number: {n} is the page number and {total} the number of pages, for example Page {n} of {total}. Up to 80 characters.",
+                },
+                {
+                    displayName: "Position",
+                    name: "pageNumberPosition",
+                    type: "options",
+                    required: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["addPageNumbers"],
+                        },
+                    },
+                    options: [
+                        { name: "Bottom Center", value: "bottom-center" },
+                        { name: "Bottom Left", value: "bottom-left" },
+                        { name: "Bottom Right", value: "bottom-right" },
+                        { name: "Top Center", value: "top-center" },
+                        { name: "Top Left", value: "top-left" },
+                        { name: "Top Right", value: "top-right" },
+                    ],
+                    default: "bottom-center",
+                    description: "Where the number goes on the page as the reader sees it, rotated and cropped pages included",
+                },
+                {
+                    displayName: "Values From",
+                    name: "formValuesSource",
+                    type: "options",
+                    required: true,
+                    noDataExpression: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["fillForm"],
+                        },
+                    },
+                    options: [
+                        {
+                            name: "Field List",
+                            value: "fields",
+                            description: "Add the fields one by one, with a checkbox switch for checkboxes",
+                        },
+                        {
+                            name: "JSON",
+                            value: "json",
+                            description: "One JSON object of field name to value, for example from an expression",
+                        },
+                    ],
+                    default: "fields",
+                },
+                {
+                    displayName: "Fields to Fill",
+                    name: "formValues",
+                    type: "fixedCollection",
+                    typeOptions: { multipleValues: true, sortable: true },
+                    placeholder: "Add field",
+                    default: {},
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["fillForm"],
+                            formValuesSource: ["fields"],
+                        },
+                    },
+                    options: [
+                        {
+                            displayName: "Field",
+                            name: "field",
+                            values: [
+                                {
+                                    displayName: "Name",
+                                    name: "name",
+                                    type: "string",
+                                    default: "",
+                                    placeholder: "Applicant name",
+                                    description: "The full name of the field, as Get Form Fields lists it",
+                                },
+                                {
+                                    displayName: "Type",
+                                    name: "type",
+                                    type: "options",
+                                    options: [
+                                        { name: "Checkbox", value: "checkbox", description: "Ticked or not" },
+                                        {
+                                            name: "Text or Option",
+                                            value: "text",
+                                            description: "Text for a text field, or the option to pick in a radio group or list",
+                                        },
+                                    ],
+                                    default: "text",
+                                },
+                                {
+                                    displayName: "Value",
+                                    name: "value",
+                                    type: "string",
+                                    default: "",
+                                    displayOptions: { show: { type: ["text"] } },
+                                    description: "The text, or the name of the option to pick",
+                                },
+                                {
+                                    displayName: "Checked",
+                                    name: "checked",
+                                    type: "boolean",
+                                    default: true,
+                                    displayOptions: { show: { type: ["checkbox"] } },
+                                    description: "Whether the checkbox is ticked",
+                                },
+                            ],
+                        },
+                    ],
+                },
+                {
+                    displayName: "Values (JSON)",
+                    name: "formValuesJson",
+                    type: "json",
+                    default: '{\n  "Applicant name": "Jane Doe",\n  "Agree to terms": true\n}',
+                    required: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["fillForm"],
+                            formValuesSource: ["json"],
+                        },
+                    },
+                    description: "An object of field name to value. Text fields take text or a number, checkboxes true or false, radio groups and lists the name of an option. Map it from the previous node with an expression.",
+                },
+                {
+                    displayName: "Flatten",
+                    name: "flatten",
+                    type: "boolean",
+                    required: true,
+                    default: false,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["fillForm"],
+                        },
+                    },
+                    description: "Whether to turn the filled fields into page content that can no longer be edited, and remove the form",
+                },
+                {
+                    displayName: "Text",
+                    name: "barcodeText",
+                    type: "string",
+                    default: "",
+                    required: true,
+                    placeholder: "https://example.com/invoice/1042",
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["makeBarcode"],
+                        },
+                    },
+                    description: "The content of the code, up to 2000 characters (80 for 1D barcodes). For EAN and UPC a missing check digit is added.",
+                },
+                {
+                    displayName: "Type",
+                    name: "barcodeType",
+                    type: "options",
+                    required: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["makeBarcode"],
+                        },
+                    },
+                    options: [
+                        { name: "Aztec Code", value: "azteccode" },
+                        { name: "Codabar", value: "codabar" },
+                        { name: "Code 128", value: "code128", description: "Letters, digits and punctuation (printable ASCII)" },
+                        { name: "Code 39", value: "code39", description: "Capital letters, digits, space, the full stop and the signs - $ / + %" },
+                        { name: "Code 93", value: "code93", description: "Capital letters, digits, space, the full stop and the signs - $ / + %" },
+                        { name: "Data Matrix", value: "datamatrix" },
+                        { name: "EAN-13", value: "ean13", description: "12 digits, or 13 with the check digit" },
+                        { name: "EAN-8", value: "ean8", description: "7 digits, or 8 with the check digit" },
+                        { name: "GS1-128", value: "gs1-128", description: "Application identifiers in brackets, e.g. (01)09521234543213(10)ABC123" },
+                        { name: "Interleaved 2 of 5", value: "interleaved2of5", description: "An even number of digits" },
+                        { name: "ITF-14", value: "itf14", description: "13 digits, or 14 with the check digit" },
+                        { name: "PDF417", value: "pdf417" },
+                        { name: "QR Code", value: "qrcode" },
+                        { name: "UPC-A", value: "upca", description: "11 digits, or 12 with the check digit" },
+                        { name: "UPC-E", value: "upce", description: "7 digits starting with 0 or 1, or 8 with the check digit" },
+                    ],
+                    default: "qrcode",
+                    description: "The symbology",
+                },
+                {
+                    displayName: "File Format",
+                    name: "barcodeFormat",
+                    type: "options",
+                    required: true,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["makeBarcode"],
+                        },
+                    },
+                    options: [
+                        { name: "PDF", value: "pdf", description: "A one-page vector PDF the size of the code" },
+                        { name: "PNG", value: "png", description: "An image, for email, chat and web pages" },
+                        { name: "SVG", value: "svg", description: "A vector image that stays sharp at any size" },
+                    ],
+                    default: "png",
+                    description: "File type of the barcode",
+                },
+                {
+                    displayName: "Split Into Items",
+                    name: "splitIntoItems",
+                    type: "boolean",
+                    required: true,
+                    default: false,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["getFormFields"],
+                        },
+                    },
+                    description: "Whether to return one item per form field instead of one item with the list. A PDF without fields then gives no items.",
+                },
+                {
+                    displayName: "Split Into Items",
+                    name: "splitIntoItems",
+                    type: "boolean",
+                    required: true,
+                    default: false,
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["readBarcodes"],
+                        },
+                    },
+                    description: "Whether to return one item per barcode found instead of one item with the list. A file without barcodes then gives no items.",
+                },
+                {
                     displayName: "Compression Level",
                     name: "compressionLevel",
                     type: "options",
@@ -630,6 +1080,7 @@ class QuickPdf {
                         },
                     },
                     options: [
+                        CUSTOM_IDEMPOTENCY_KEY_OPTION,
                         {
                             displayName: "Footer HTML",
                             name: "footer",
@@ -664,6 +1115,7 @@ class QuickPdf {
                             default: 1,
                             description: "Zoom of the content, from 0.1 to 2",
                         },
+                        SEND_IDEMPOTENCY_KEY_OPTION,
                         {
                             displayName: "Wait Before Printing (Ms)",
                             name: "waitFor",
@@ -897,6 +1349,347 @@ class QuickPdf {
                     default: "zip",
                 },
                 {
+                    displayName: "Additional Options",
+                    name: "options",
+                    type: "collection",
+                    placeholder: "Add option",
+                    default: {},
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: GENERIC_OPTIONS_OPERATIONS,
+                        },
+                    },
+                    options: [CUSTOM_IDEMPOTENCY_KEY_OPTION, SEND_IDEMPOTENCY_KEY_OPTION],
+                },
+                {
+                    displayName: "Additional Options",
+                    name: "watermarkOptions",
+                    type: "collection",
+                    placeholder: "Add option",
+                    default: {},
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["watermark"],
+                        },
+                    },
+                    options: [
+                        {
+                            displayName: "Color",
+                            name: "color",
+                            type: "color",
+                            default: "#808080",
+                            description: "Colour of a text watermark",
+                        },
+                        CUSTOM_IDEMPOTENCY_KEY_OPTION,
+                        {
+                            displayName: "Font Size",
+                            name: "fontSize",
+                            type: "number",
+                            typeOptions: { minValue: 6, maxValue: 300 },
+                            default: 48,
+                            description: "Size of a text watermark in points, from 6 to 300. Without it the text is sized to the page.",
+                        },
+                        {
+                            displayName: "Image Scale",
+                            name: "scale",
+                            type: "number",
+                            typeOptions: { minValue: 0.05, maxValue: 1, numberPrecision: 2 },
+                            default: 0.5,
+                            description: "Width of an image watermark as a share of the page width, from 0.05 to 1",
+                        },
+                        {
+                            displayName: "Layer",
+                            name: "layer",
+                            type: "options",
+                            options: [
+                                { name: "Over the Content", value: "over" },
+                                { name: "Under the Content", value: "under", description: "Behind text and images; hidden by pages that are one full scan" },
+                            ],
+                            default: "over",
+                            description: "Whether the watermark is drawn over or under what is on the page",
+                        },
+                        {
+                            displayName: "Opacity",
+                            name: "opacity",
+                            type: "number",
+                            typeOptions: { minValue: 0.05, maxValue: 1, numberPrecision: 2 },
+                            default: 0.3,
+                            description: "From 0.05, almost invisible, to 1, solid",
+                        },
+                        {
+                            displayName: "Pages",
+                            name: "pages",
+                            type: "string",
+                            default: "",
+                            placeholder: "1-3,7",
+                            description: "Page numbers and ranges separated by commas. Leave empty for all pages.",
+                        },
+                        {
+                            displayName: "Position",
+                            name: "position",
+                            type: "options",
+                            options: [
+                                { name: "Bottom Center", value: "bottom-center" },
+                                { name: "Bottom Left", value: "bottom-left" },
+                                { name: "Bottom Right", value: "bottom-right" },
+                                { name: "Center", value: "center" },
+                                { name: "Center Left", value: "center-left" },
+                                { name: "Center Right", value: "center-right" },
+                                { name: "Tiled Across the Page", value: "tile" },
+                                { name: "Top Center", value: "top-center" },
+                                { name: "Top Left", value: "top-left" },
+                                { name: "Top Right", value: "top-right" },
+                            ],
+                            default: "center",
+                            description: "Where the watermark goes on the page as the reader sees it",
+                        },
+                        {
+                            displayName: "Rotation",
+                            name: "rotation",
+                            type: "number",
+                            typeOptions: { minValue: -180, maxValue: 180 },
+                            default: 45,
+                            description: "Degrees anticlockwise, from -180 to 180. Without it, centred or tiled text is turned 45 degrees and the rest is level.",
+                        },
+                        SEND_IDEMPOTENCY_KEY_OPTION,
+                    ],
+                },
+                {
+                    displayName: "Additional Options",
+                    name: "pageNumberOptions",
+                    type: "collection",
+                    placeholder: "Add option",
+                    default: {},
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["addPageNumbers"],
+                        },
+                    },
+                    options: [
+                        {
+                            displayName: "Color",
+                            name: "color",
+                            type: "color",
+                            default: "#000000",
+                            description: "Colour of the numbers",
+                        },
+                        CUSTOM_IDEMPOTENCY_KEY_OPTION,
+                        {
+                            displayName: "Font Size",
+                            name: "fontSize",
+                            type: "number",
+                            typeOptions: { minValue: 6, maxValue: 48 },
+                            default: 10,
+                            description: "Size of the numbers in points, from 6 to 48",
+                        },
+                        {
+                            displayName: "Margin (Points)",
+                            name: "margin",
+                            type: "number",
+                            typeOptions: { minValue: 0, maxValue: 144 },
+                            default: 36,
+                            description: "Distance from the edge of the page, from 0 to 144 points. 72 points are one inch.",
+                        },
+                        {
+                            displayName: "Pages",
+                            name: "pages",
+                            type: "string",
+                            default: "",
+                            placeholder: "2-10",
+                            description: "Which pages get a number, for example 2-10 to leave out a cover. Leave empty for all pages.",
+                        },
+                        SEND_IDEMPOTENCY_KEY_OPTION,
+                        {
+                            displayName: "Start At",
+                            name: "start",
+                            type: "number",
+                            typeOptions: { minValue: 0, maxValue: 999999 },
+                            default: 1,
+                            description: "The number of the first numbered page",
+                        },
+                    ],
+                },
+                {
+                    displayName: "Additional Options",
+                    name: "fillFormOptions",
+                    type: "collection",
+                    placeholder: "Add option",
+                    default: {},
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["fillForm"],
+                        },
+                    },
+                    options: [
+                        CUSTOM_IDEMPOTENCY_KEY_OPTION,
+                        SEND_IDEMPOTENCY_KEY_OPTION,
+                        {
+                            displayName: "Strict",
+                            name: "strict",
+                            type: "boolean",
+                            default: true,
+                            description: "Whether a field name the form does not have stops the node with the closest real names. Off skips such names.",
+                        },
+                    ],
+                },
+                {
+                    displayName: "Additional Options",
+                    name: "barcodeOptions",
+                    type: "collection",
+                    placeholder: "Add option",
+                    default: {},
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["makeBarcode"],
+                        },
+                    },
+                    options: [
+                        {
+                            displayName: "Background Color",
+                            name: "background",
+                            type: "color",
+                            default: "#ffffff",
+                            description: "Colour behind the code",
+                        },
+                        {
+                            displayName: "Bar Height (Mm)",
+                            name: "height",
+                            type: "number",
+                            typeOptions: { minValue: 5, maxValue: 50, numberPrecision: 1 },
+                            default: 15,
+                            description: "Height of the bars of a 1D barcode in millimetres, from 5 to 50. Not used for QR, Data Matrix, PDF417 and Aztec codes.",
+                        },
+                        {
+                            displayName: "Color",
+                            name: "color",
+                            type: "color",
+                            default: "#000000",
+                            description: "Colour of the bars or modules",
+                        },
+                        CUSTOM_IDEMPOTENCY_KEY_OPTION,
+                        {
+                            displayName: "Error Correction",
+                            name: "errorCorrection",
+                            type: "options",
+                            options: [
+                                { name: "H (30%)", value: "H", description: "Readable with up to 30% covered, for a logo on top" },
+                                { name: "L (7%)", value: "L", description: "Smallest code" },
+                                { name: "M (15%)", value: "M" },
+                                { name: "Q (25%)", value: "Q" },
+                            ],
+                            default: "M",
+                            description: "How much of a QR code may be damaged and still read. QR codes only.",
+                        },
+                        {
+                            displayName: "File Name",
+                            name: "fileName",
+                            type: "string",
+                            default: "barcode",
+                            description: "Name of the file, without or with its extension",
+                        },
+                        {
+                            displayName: "Quiet Zone (Modules)",
+                            name: "margin",
+                            type: "number",
+                            typeOptions: { minValue: 0, maxValue: 50 },
+                            default: 4,
+                            description: "Empty border around the code, in modules, from 0 to 50. Without it the code gets what its standard asks for.",
+                        },
+                        {
+                            displayName: "Scale",
+                            name: "scale",
+                            type: "number",
+                            typeOptions: { minValue: 1, maxValue: 10 },
+                            default: 3,
+                            description: "Pixels (points in a PDF) per module, from 1 to 10. QR, Data Matrix and Aztec codes draw twice that.",
+                        },
+                        SEND_IDEMPOTENCY_KEY_OPTION,
+                        {
+                            displayName: "Show Text Under Bars",
+                            name: "includeText",
+                            type: "boolean",
+                            default: true,
+                            description: "Whether to print the content as text under a 1D barcode. Not used for 2D codes.",
+                        },
+                        {
+                            displayName: "Transparent Background",
+                            name: "transparent",
+                            type: "boolean",
+                            default: true,
+                            description: "Whether to leave the background transparent instead of filling it with the background colour",
+                        },
+                    ],
+                },
+                {
+                    displayName: "Additional Options",
+                    name: "readBarcodeOptions",
+                    type: "collection",
+                    placeholder: "Add option",
+                    default: {},
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["readBarcodes"],
+                        },
+                    },
+                    options: [
+                        {
+                            displayName: "Barcode Types",
+                            name: "types",
+                            type: "multiOptions",
+                            options: [
+                                { name: "Aztec Code", value: "azteccode" },
+                                { name: "Codabar", value: "codabar" },
+                                { name: "Code 128", value: "code128" },
+                                { name: "Code 39", value: "code39" },
+                                { name: "Code 93", value: "code93" },
+                                { name: "Data Matrix", value: "datamatrix" },
+                                { name: "DataBar", value: "databar" },
+                                { name: "DataBar Expanded", value: "databar-expanded" },
+                                { name: "DataBar Limited", value: "databar-limited" },
+                                { name: "EAN-13", value: "ean13" },
+                                { name: "EAN-8", value: "ean8" },
+                                { name: "GS1-128", value: "gs1-128" },
+                                { name: "Interleaved 2 of 5", value: "interleaved2of5" },
+                                { name: "ITF-14", value: "itf14" },
+                                { name: "MaxiCode", value: "maxicode" },
+                                { name: "Micro PDF417", value: "micropdf417" },
+                                { name: "Micro QR Code", value: "microqr" },
+                                { name: "PDF417", value: "pdf417" },
+                                { name: "QR Code", value: "qrcode" },
+                                { name: "Rectangular Micro QR Code", value: "rmqr" },
+                                { name: "UPC-A", value: "upca" },
+                                { name: "UPC-E", value: "upce" },
+                            ],
+                            default: [],
+                            description: "Report only these types. Leave empty for all.",
+                        },
+                        CUSTOM_IDEMPOTENCY_KEY_OPTION,
+                        {
+                            displayName: "Pages",
+                            name: "pages",
+                            type: "string",
+                            default: "",
+                            placeholder: "1-3,7",
+                            description: "PDF only: the pages to scan, at most 20. Leave empty for the first 20 pages.",
+                        },
+                        {
+                            displayName: "Resolution (DPI)",
+                            name: "dpi",
+                            type: "number",
+                            typeOptions: { minValue: 100, maxValue: 300 },
+                            default: 200,
+                            description: "PDF only: dots per inch the pages are read at, from 100 to 300. Higher finds smaller codes.",
+                        },
+                        SEND_IDEMPOTENCY_KEY_OPTION,
+                    ],
+                },
+                {
                     displayName: "Output Binary Property",
                     name: "outputBinaryPropertyName",
                     type: "string",
@@ -915,7 +1708,7 @@ class QuickPdf {
         };
     }
     async execute() {
-        var _a, _b, _c, _d, _e, _f;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
         const items = this.getInputData();
         const returnData = [];
         const credentials = await this.getCredentials("quickPdfApi");
@@ -944,14 +1737,72 @@ class QuickPdf {
                 name = `${name}.${extension}`;
             form.append("file", new Blob([new Uint8Array(file.buffer)], { type: file.binary.mimeType || "application/pdf" }), name);
         };
-        /** Send the form and return the result body, or throw the API's own error message. */
-        const callApi = async (operation, form, itemIndex) => {
+        /**
+         * The idempotency settings of an item: off, a key the user set, or a key derived here.
+         * `scope` names the request within the execution: the item index, or "all" for one request
+         * made from every incoming item.
+         */
+        const idempotencyFor = (operation, itemIndex, scope) => {
+            var _a;
+            const options = this.getNodeParameter(OPTIONS_COLLECTION[operation] || "options", itemIndex, {});
+            if (options.sendIdempotencyKey === false)
+                return { mode: "off" };
+            const custom = String((_a = options.idempotencyKey) !== null && _a !== void 0 ? _a : "").trim();
+            if (custom) {
+                if (!IDEMPOTENCY_KEY_PATTERN.test(custom)) {
+                    throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Custom Idempotency Key must be 1 to 255 printable characters without spaces", {
+                        itemIndex,
+                        description: `The node received "${custom.slice(0, 60)}". Clear it to let the node make a key, or turn "Send Idempotency Key" off.`,
+                    });
+                }
+                return { mode: "custom", key: custom };
+            }
+            return { mode: "auto", scope };
+        };
+        /**
+         * The key the node sends when the user set none. It is the same for the same request in the same
+         * execution, and different for anything else:
+         *   - the workflow, the execution and the node name: n8n's "Retry On Fail" runs the node again in
+         *     the same execution, so a retry sends the same key and gets the first attempt's job or result;
+         *     a new execution sends a new key and runs again;
+         *   - the item (or "all") and the operation;
+         *   - a fingerprint of the whole request body: a node inside a loop runs several times in one
+         *     execution with the same item index, and different files there must be different requests.
+         * Without an execution id (never the case in n8n itself) no key is sent, because a key that two
+         * executions share would answer the second with the first one's result.
+         */
+        const derivedKey = async (operation, scope, form, attempt = 0) => {
             var _a, _b, _c;
+            let executionId = "";
+            let workflowId = "";
+            try {
+                executionId = String((_a = this.getExecutionId()) !== null && _a !== void 0 ? _a : "");
+                workflowId = String((_c = (_b = this.getWorkflow()) === null || _b === void 0 ? void 0 : _b.id) !== null && _c !== void 0 ? _c : "");
+            }
+            catch {
+                executionId = "";
+            }
+            if (!executionId)
+                return undefined;
+            const parts = ["quickpdf-n8n-v1", workflowId, executionId, this.getNode().name, scope, operation, await formFingerprint(form)];
+            if (attempt)
+                parts.push(`renew-${attempt}`);
+            return `n8n-${(0, crypto_1.createHash)("sha256").update(parts.join("\n")).digest("hex")}`;
+        };
+        /** Send the form and return the result body, or throw the API's own error message. */
+        const callApi = async (operation, form, itemIndex, idempotency) => {
+            var _a, _b, _c, _d, _e, _f;
+            let key = idempotency.mode === "custom"
+                ? idempotency.key
+                : idempotency.mode === "auto"
+                    ? await derivedKey(operation, idempotency.scope, form)
+                    : undefined;
             const send = async () => {
                 const answer = await this.helpers.httpRequestWithAuthentication.call(this, "quickPdfApi", {
                     method: "POST",
                     url: `${apiBase}/api/v1/pdf/${OPERATIONS[operation].path}`,
                     body: form,
+                    ...(key ? { headers: { "Idempotency-Key": key } } : {}),
                     encoding: "arraybuffer",
                     returnFullResponse: true,
                     ignoreHttpStatusErrors: true,
@@ -963,13 +1814,47 @@ class QuickPdf {
                     bytes: Buffer.isBuffer(answer.body) ? answer.body : Buffer.from(answer.body),
                 };
             };
+            /** The API's error code of an answer, if it is a JSON error. */
+            const codeOf = (sent) => {
+                var _a;
+                if (sent.status < 400)
+                    return "";
+                try {
+                    return String((_a = JSON.parse(sent.bytes.toString("utf8")).code) !== null && _a !== void 0 ? _a : "");
+                }
+                catch {
+                    return "";
+                }
+            };
             let sent = await send();
-            for (const wait of BUSY_RETRY_WAITS_MS) {
-                if (sent.status !== 429 || !(sent.bytes.includes("server_busy") || sent.bytes.includes("too_many_jobs")))
+            let busyRetries = 0;
+            let inProgressRetries = 0;
+            let renewed = 0;
+            for (;;) {
+                const code = codeOf(sent);
+                if (sent.status === 429 && (code === "server_busy" || code === "too_many_jobs") && busyRetries < BUSY_RETRY_WAITS_MS.length) {
+                    // Not counted against the allowance, and a FormData body can be sent again.
+                    await (0, n8n_workflow_1.sleep)(BUSY_RETRY_WAITS_MS[busyRetries++]);
+                }
+                else if (sent.status === 409 && code === "idempotency_in_progress" && inProgressRetries < IN_PROGRESS_RETRIES) {
+                    // The first attempt with this key is still running (a retry after a timeout): wait for it.
+                    inProgressRetries += 1;
+                    const seconds = Number((_a = sent.answer.headers) === null || _a === void 0 ? void 0 : _a["retry-after"]);
+                    const wait = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : IN_PROGRESS_WAIT_MS.fallback;
+                    await (0, n8n_workflow_1.sleep)(Math.min(IN_PROGRESS_WAIT_MS.max, Math.max(IN_PROGRESS_WAIT_MS.min, wait)));
+                }
+                else if (sent.status === 410 && code === "job_expired" && idempotency.mode === "auto" && key && renewed < 1) {
+                    // The first attempt's job is gone (jobs are kept 30 minutes): a key the node made is renewed,
+                    // so this request runs again. A custom key is the user's, and the error is shown.
+                    renewed += 1;
+                    key = await derivedKey(operation, idempotency.scope, form, renewed);
+                }
+                else {
                     break;
-                await (0, n8n_workflow_1.sleep)(wait);
+                }
                 sent = await send();
             }
+            const replayed = String((_c = (_b = sent.answer.headers) === null || _b === void 0 ? void 0 : _b["idempotent-replayed"]) !== null && _c !== void 0 ? _c : "") === "true";
             // A conversion that outlasts the API's own wait answers 202 with a job: follow it to its file.
             if (sent.status === 202) {
                 let job = JSON.parse(sent.bytes.toString("utf8"));
@@ -980,7 +1865,7 @@ class QuickPdf {
                         const message = cleanApiMessage(String(job.error || "")) || "The conversion failed";
                         throw new n8n_workflow_1.NodeApiError(this.getNode(), { message, code }, {
                             message,
-                            description: describeFailure(400, code),
+                            description: describeFailure(400, code, operation),
                             httpCode: "400",
                             itemIndex,
                         });
@@ -1006,6 +1891,8 @@ class QuickPdf {
                     ignoreHttpStatusErrors: true,
                     json: false,
                 });
+                // The result of a job is a file for most operations, and JSON for Read Barcodes: what it is
+                // is read from its content type below, as for an answer that came at once.
                 sent = {
                     answer: fetched,
                     status: Number(fetched.statusCode || 0),
@@ -1015,9 +1902,9 @@ class QuickPdf {
             const response = sent.answer;
             const statusCode = sent.status;
             const body = sent.bytes;
-            const contentType = String(((_a = response.headers) === null || _a === void 0 ? void 0 : _a["content-type"]) || "").toLowerCase();
+            const contentType = String(((_d = response.headers) === null || _d === void 0 ? void 0 : _d["content-type"]) || "").toLowerCase();
             const result = OPERATIONS[operation].result;
-            const expectsJson = result === "info" || result === "text";
+            const expectsJson = result === "info" || result === "text" || result === "json";
             if (statusCode >= 400 || (contentType.includes("application/json") && !expectsJson)) {
                 let message = `Quick PDF API error (${statusCode || "unknown"})`;
                 let code = "";
@@ -1033,13 +1920,17 @@ class QuickPdf {
                     message = "Quick PDF Tools is busy right now";
                 else if (code === "too_many_jobs")
                     message = "Too many conversions are running for this account";
+                else if (code === "idempotency_in_progress")
+                    message = "An earlier attempt of this request is still running";
+                else if (code === "idempotency_mismatch")
+                    message = "This idempotency key was already used for a different request";
                 else if (statusCode === 429)
                     message = "Quick PDF Tools request limit reached";
                 if (code === "missing_file")
                     message = "The input file is empty";
                 throw new n8n_workflow_1.NodeApiError(this.getNode(), { message, code }, {
                     message,
-                    description: describeFailure(statusCode, code),
+                    description: describeFailure(statusCode, code, operation),
                     httpCode: statusCode ? String(statusCode) : undefined,
                     itemIndex,
                 });
@@ -1047,8 +1938,9 @@ class QuickPdf {
             return {
                 body,
                 contentType,
-                fileName: dispositionFileName((_b = response.headers) === null || _b === void 0 ? void 0 : _b["content-disposition"]),
-                originalBytes: Number((_c = response.headers) === null || _c === void 0 ? void 0 : _c["x-original-size"]) || 0,
+                fileName: dispositionFileName((_e = response.headers) === null || _e === void 0 ? void 0 : _e["content-disposition"]),
+                originalBytes: Number((_f = response.headers) === null || _f === void 0 ? void 0 : _f["x-original-size"]) || 0,
+                replayed,
             };
         };
         /** Turn an API result into the output item for the given source file name. */
@@ -1059,6 +1951,41 @@ class QuickPdf {
             if (operation === "compress" && result.originalBytes) {
                 meta.originalBytes = result.originalBytes;
                 meta.savedPercent = Math.max(0, Math.round((1 - result.body.length / result.originalBytes) * 100));
+            }
+            // The answer is the outcome of an earlier attempt with the same idempotency key.
+            if (result.replayed)
+                meta.replayed = true;
+            if (spec.result === "json") {
+                const parsed = JSON.parse(result.body.toString("utf8"));
+                if (!separateFiles) {
+                    return [{ json: { ...source.json, ...parsed, quickPdf: meta }, binary: source.binary, pairedItem }];
+                }
+                // One item per form field or per barcode, each with the file it came from.
+                const list = (operation === "getFormFields" ? parsed.fields : parsed.barcodes);
+                const entries = Array.isArray(list) ? list : [];
+                return entries.map((entry, index) => ({
+                    json: { ...entry, quickPdf: { ...meta, index: index + 1, count: entries.length } },
+                    binary: source.binary,
+                    pairedItem,
+                }));
+            }
+            if (spec.result === "barcode") {
+                const format = result.contentType.includes("svg") ? "svg" : result.contentType.includes("pdf") ? "pdf" : "png";
+                const mimeType = { svg: "image/svg+xml", pdf: "application/pdf", png: "image/png" }[format];
+                const wanted = String(inputFileName || "").replace(/[\\/]/g, "-").replace(/\.(png|svg|pdf)$/i, "").trim() || "barcode";
+                const fileName = `${wanted}.${format}`;
+                meta.fileName = fileName;
+                meta.mimeType = mimeType;
+                return [
+                    {
+                        json: { ...source.json, quickPdf: meta },
+                        binary: {
+                            ...(source.binary || {}),
+                            [outputField]: await this.helpers.prepareBinaryData(result.body, fileName, mimeType),
+                        },
+                        pairedItem,
+                    },
+                ];
             }
             if (spec.result === "info") {
                 const info = JSON.parse(result.body.toString("utf8"));
@@ -1169,6 +2096,91 @@ class QuickPdf {
             if (margin)
                 form.append("margin", String(margin));
         };
+        /**
+         * A number from an "Additional Options" collection as the API takes it, or undefined when the
+         * option was not added. A value outside the range stops the item before any request.
+         */
+        const numberOption = (options, key, label, range, itemIndex) => {
+            var _a;
+            const raw = options[key];
+            if (raw === undefined || raw === null || raw === "")
+                return undefined;
+            let value = Number(raw);
+            if (range.integer)
+                value = Math.round(value);
+            else
+                value = Number(value.toFixed((_a = range.decimals) !== null && _a !== void 0 ? _a : 6));
+            if (typeof raw === "boolean" || !Number.isFinite(value) || value < range.min || value > range.max) {
+                throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label} must be ${range.integer ? "a whole number" : "a number"} from ${range.min} to ${range.max}`, {
+                    itemIndex,
+                    description: `The node received "${String(raw)}".`,
+                });
+            }
+            return String(value);
+        };
+        /** A colour from an "Additional Options" collection as "#rrggbb", or undefined when not added. */
+        const colorOption = (options, key, label, itemIndex) => {
+            const raw = options[key];
+            if (raw === undefined || raw === null || String(raw).trim() === "")
+                return undefined;
+            const color = normalizeColor(raw);
+            if (!color) {
+                throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label} must be a hex colour such as #808080`, {
+                    itemIndex,
+                    description: `The node received "${String(raw).slice(0, 40)}".`,
+                });
+            }
+            return color;
+        };
+        /**
+         * The values Fill Form sends: field name to value. From the field list, checkboxes are true or
+         * false and everything else is text; from JSON, the values are sent as they are, so an expression
+         * can give numbers, true and false, or option names.
+         */
+        const formValuesOf = (itemIndex) => {
+            var _a;
+            const source = this.getNodeParameter("formValuesSource", itemIndex, "fields");
+            if (source === "json") {
+                let raw = this.getNodeParameter("formValuesJson", itemIndex, "{}");
+                if (typeof raw === "string") {
+                    try {
+                        raw = raw.trim() ? JSON.parse(raw) : {};
+                    }
+                    catch (error) {
+                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Values (JSON) is not valid JSON", {
+                            itemIndex,
+                            description: `Write an object of field name to value, for example {"Applicant name": "Jane Doe", "Agree to terms": true}. ${error.message}`,
+                        });
+                    }
+                }
+                if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+                    throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Values (JSON) must be an object of field name to value", {
+                        itemIndex,
+                        description: 'For example {"Applicant name": "Jane Doe", "Agree to terms": true}.',
+                    });
+                }
+                return raw;
+            }
+            const list = this.getNodeParameter("formValues", itemIndex, {}).field || [];
+            const values = {};
+            for (const entry of list) {
+                const name = String((_a = entry.name) !== null && _a !== void 0 ? _a : "").trim();
+                if (!name) {
+                    throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Every field to fill needs a name", {
+                        itemIndex,
+                        description: "Use the full names that Get Form Fields lists, for example Applicant name.",
+                    });
+                }
+                if (entry.type === "checkbox") {
+                    const checked = entry.checked;
+                    values[name] = typeof checked === "string" ? !/^(false|0|no|off|)$/i.test(checked.trim()) : checked !== false;
+                }
+                else {
+                    values[name] = entry.value === undefined || entry.value === null ? "" : String(entry.value);
+                }
+            }
+            return values;
+        };
         // Merge, or images to one PDF, across items is one request for the whole input, so it runs
         // before the per-item loop.
         const firstOperation = items.length > 0 ? this.getNodeParameter("operation", 0) : undefined;
@@ -1193,7 +2205,7 @@ class QuickPdf {
                     appendFile(form, file, isMerge ? "document.pdf" : "image.jpg");
                 if (!isMerge)
                     appendImageOptions(form, 0);
-                const result = await callApi(firstOperation, form, 0);
+                const result = await callApi(firstOperation, form, 0, idempotencyFor(firstOperation, 0, "all"));
                 const allItems = items.map((_, index) => ({ item: index }));
                 const combined = await buildItem(firstOperation, resource, result, { json: {}, pairedItem: allItems }, isMerge ? "merged.pdf" : "images.pdf", outputField, allItems, { files: files.length });
                 returnData.push(...combined);
@@ -1224,6 +2236,7 @@ class QuickPdf {
                 const form = new FormData();
                 const extra = {};
                 let inputFileName;
+                let inputFile;
                 const minimumFiles = MULTI_FILE_MINIMUM[operation];
                 if (minimumFiles) {
                     const isMerge = operation === "merge";
@@ -1287,11 +2300,173 @@ class QuickPdf {
                     const wanted = String((_f = this.getNodeParameter("outputFileName", i, "document.pdf")) !== null && _f !== void 0 ? _f : "").trim();
                     inputFileName = `${wanted.replace(/[\\/]/g, "-").replace(/\.pdf$/i, "") || "document"}.pdf`;
                 }
-                else {
+                else if (operation !== "makeBarcode") {
                     const file = await readPdf(i, binaryPropertyName);
                     appendFile(form, file, operation === "convertOffice" ? "document.docx" : "document.pdf");
+                    inputFile = file;
                     inputFileName =
                         operation === "convertOffice" ? `${nameWithoutExtension(file.binary.fileName, "document")}.pdf` : file.binary.fileName;
+                }
+                if (operation === "watermark") {
+                    const options = this.getNodeParameter("watermarkOptions", i, {});
+                    const source = this.getNodeParameter("watermarkSource", i, "text");
+                    if (source === "image") {
+                        const field = String((_g = this.getNodeParameter("watermarkImageProperty", i, "watermark")) !== null && _g !== void 0 ? _g : "").trim() || "watermark";
+                        if (!((_h = items[i].binary) === null || _h === void 0 ? void 0 : _h[field])) {
+                            const available = Object.keys(items[i].binary || {}).join(", ") || "none";
+                            throw new n8n_workflow_1.NodeOperationError(this.getNode(), `No watermark image on property "${field}"`, {
+                                itemIndex: i,
+                                description: `"Image Binary Property" names the binary field with the PNG or JPEG to stamp. Binary fields on this item: ${available}.`,
+                            });
+                        }
+                        if (field === binaryPropertyName) {
+                            throw new n8n_workflow_1.NodeOperationError(this.getNode(), "The watermark image and the PDF are the same binary field", {
+                                itemIndex: i,
+                                description: 'Put the PDF in "Binary Property" and the PNG or JPEG in another field, named in "Image Binary Property".',
+                            });
+                        }
+                        const image = await readPdf(i, field);
+                        form.append("image", new Blob([new Uint8Array(image.buffer)], { type: image.binary.mimeType || "image/png" }), image.binary.fileName || "watermark.png");
+                        const scale = numberOption(options, "scale", "Image Scale", { min: 0.05, max: 1 }, i);
+                        if (scale !== undefined)
+                            form.append("scale", scale);
+                        extra.watermark = "image";
+                    }
+                    else {
+                        const text = String((_j = this.getNodeParameter("watermarkText", i, "")) !== null && _j !== void 0 ? _j : "");
+                        if (!text.trim()) {
+                            throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Text is required for a text watermark", {
+                                itemIndex: i,
+                                description: 'Fill in "Text", or switch "Watermark" to Image.',
+                            });
+                        }
+                        form.append("text", text);
+                        const fontSize = numberOption(options, "fontSize", "Font Size", { min: 6, max: 300 }, i);
+                        if (fontSize !== undefined)
+                            form.append("fontSize", fontSize);
+                        const color = colorOption(options, "color", "Color", i);
+                        if (color)
+                            form.append("color", color);
+                        extra.watermark = "text";
+                    }
+                    const pages = normalizePages(options.pages);
+                    if (pages)
+                        form.append("pages", pages);
+                    if (options.position)
+                        form.append("position", String(options.position));
+                    const opacity = numberOption(options, "opacity", "Opacity", { min: 0.05, max: 1 }, i);
+                    if (opacity !== undefined)
+                        form.append("opacity", opacity);
+                    const rotation = numberOption(options, "rotation", "Rotation", { min: -180, max: 180 }, i);
+                    if (rotation !== undefined)
+                        form.append("rotation", rotation);
+                    if (options.layer)
+                        form.append("layer", String(options.layer));
+                }
+                if (operation === "addPageNumbers") {
+                    const options = this.getNodeParameter("pageNumberOptions", i, {});
+                    const format = String((_k = this.getNodeParameter("pageNumberFormat", i, "{n}")) !== null && _k !== void 0 ? _k : "").trim() || "{n}";
+                    if (!format.includes("{n}")) {
+                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Format must contain {n} for the page number", {
+                            itemIndex: i,
+                            description: `For example Page {n} of {total}. The node received "${format.slice(0, 80)}".`,
+                        });
+                    }
+                    form.append("format", format);
+                    form.append("position", this.getNodeParameter("pageNumberPosition", i, "bottom-center"));
+                    const start = numberOption(options, "start", "Start At", { min: 0, max: 999999, integer: true }, i);
+                    if (start !== undefined)
+                        form.append("start", start);
+                    const pages = normalizePages(options.pages);
+                    if (pages)
+                        form.append("pages", pages);
+                    const fontSize = numberOption(options, "fontSize", "Font Size", { min: 6, max: 48 }, i);
+                    if (fontSize !== undefined)
+                        form.append("fontSize", fontSize);
+                    const color = colorOption(options, "color", "Color", i);
+                    if (color)
+                        form.append("color", color);
+                    const margin = numberOption(options, "margin", "Margin (Points)", { min: 0, max: 144 }, i);
+                    if (margin !== undefined)
+                        form.append("margin", margin);
+                }
+                if (operation === "fillForm") {
+                    const options = this.getNodeParameter("fillFormOptions", i, {});
+                    const flatten = this.getNodeParameter("flatten", i, false);
+                    const values = formValuesOf(i);
+                    if (!Object.keys(values).length && !flatten) {
+                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Fill Form needs at least one field to fill", {
+                            itemIndex: i,
+                            description: 'Add a field under "Fields to Fill" or in "Values (JSON)", or turn on Flatten to flatten the form as it is.',
+                        });
+                    }
+                    form.append("fields", JSON.stringify(values));
+                    if (flatten)
+                        form.append("flatten", "true");
+                    if (options.strict === false)
+                        form.append("strict", "false");
+                    extra.fields = Object.keys(values).length;
+                }
+                if (operation === "makeBarcode") {
+                    const options = this.getNodeParameter("barcodeOptions", i, {});
+                    const raw = this.getNodeParameter("barcodeText", i, "");
+                    const text = typeof raw === "string" ? raw : raw === null || raw === undefined ? "" : String(raw);
+                    if (!text.length) {
+                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), "Text is required to make a barcode", {
+                            itemIndex: i,
+                            description: 'Fill in "Text", or map it from the previous node with an expression.',
+                        });
+                    }
+                    const type = this.getNodeParameter("barcodeType", i, "qrcode");
+                    const format = this.getNodeParameter("barcodeFormat", i, "png");
+                    const matrix = MATRIX_BARCODES.includes(type);
+                    form.append("text", text);
+                    form.append("type", type);
+                    form.append("format", format);
+                    const scale = numberOption(options, "scale", "Scale", { min: 1, max: 10, integer: true }, i);
+                    if (scale !== undefined)
+                        form.append("scale", scale);
+                    const margin = numberOption(options, "margin", "Quiet Zone (Modules)", { min: 0, max: 50, integer: true }, i);
+                    if (margin !== undefined)
+                        form.append("margin", margin);
+                    // Options that belong to one kind of code are left out for the others, so switching the
+                    // type does not leave a setting behind that the service would refuse.
+                    if (!matrix) {
+                        const height = numberOption(options, "height", "Bar Height (Mm)", { min: 5, max: 50, decimals: 1 }, i);
+                        if (height !== undefined)
+                            form.append("height", height);
+                        if (options.includeText === true)
+                            form.append("includeText", "true");
+                    }
+                    if (type === "qrcode" && options.errorCorrection)
+                        form.append("errorCorrection", String(options.errorCorrection));
+                    const color = colorOption(options, "color", "Color", i);
+                    if (color)
+                        form.append("color", color);
+                    if (options.transparent === true)
+                        form.append("background", "transparent");
+                    else {
+                        const background = colorOption(options, "background", "Background Color", i);
+                        if (background)
+                            form.append("background", background);
+                    }
+                    inputFileName = String((_l = options.fileName) !== null && _l !== void 0 ? _l : "").trim() || "barcode";
+                    extra.barcodeType = type;
+                }
+                if (operation === "readBarcodes" && inputFile) {
+                    const options = this.getNodeParameter("readBarcodeOptions", i, {});
+                    const types = Array.isArray(options.types) ? options.types : [];
+                    if (types.length)
+                        form.append("types", types.join(","));
+                    // Pages and resolution are for PDFs; an image is read as it is.
+                    if (inputFile.buffer.subarray(0, 5).toString("latin1") === "%PDF-") {
+                        const pages = normalizePages(options.pages);
+                        if (pages)
+                            form.append("pages", pages);
+                        const dpi = numberOption(options, "dpi", "Resolution (DPI)", { min: 100, max: 300, integer: true }, i);
+                        if (dpi !== undefined)
+                            form.append("dpi", dpi);
+                    }
                 }
                 if (operation === "compress") {
                     const level = this.getNodeParameter("compressionLevel", i, "balanced");
@@ -1345,9 +2520,11 @@ class QuickPdf {
                     }
                     form.append("dpi", String(dpi));
                 }
-                const result = await callApi(operation, form, i);
-                const separateFiles = (operation === "split" || operation === "renderImage") &&
-                    this.getNodeParameter("filesOutput", i, "zip") === "items";
+                const result = await callApi(operation, form, i, idempotencyFor(operation, i, String(i)));
+                const separateFiles = JSON_LIST_OPERATIONS.includes(operation)
+                    ? this.getNodeParameter("splitIntoItems", i, false)
+                    : (operation === "split" || operation === "renderImage") &&
+                        this.getNodeParameter("filesOutput", i, "zip") === "items";
                 const built = await buildItem(operation, resource, result, items[i], inputFileName, outputBinaryPropertyName, { item: i }, extra, separateFiles);
                 returnData.push(...built);
             }
