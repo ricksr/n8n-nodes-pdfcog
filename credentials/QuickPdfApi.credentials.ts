@@ -39,7 +39,8 @@ export class QuickPdfApi implements ICredentialType {
     type: "generic" as const,
     properties: {
       headers: {
-        Authorization: '=Bearer {{$credentials.apiKey}}',
+        // trim(): a key pasted with a space or a line break would make an invalid header.
+        Authorization: '=Bearer {{$credentials.apiKey.trim()}}',
       },
     },
   };

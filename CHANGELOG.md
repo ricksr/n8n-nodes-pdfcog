@@ -2,6 +2,30 @@
 
 All notable changes to `n8n-nodes-quickpdf` are listed here. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.2.1 (2026-12-15)
+
+Found by running 0.2.0 through about 150 edge cases and the README recipes in a real n8n.
+
+### Added
+
+- **Return Files As** for Split and Render to Image: One Item per File gives each part or page image as its own item, so no Compression node is needed. ZIP File stays the default.
+- Merge with several fields on each item accepts a pattern such as `attachment_*`, which takes every PDF attachment in natural order.
+- Extract Text as plain text also sets `textFound`.
+
+### Fixed
+
+- A page list typed with spaces or one number per line, such as `1 2`, was read as page 12. Spaces, new lines and semicolons now separate pages, dashes pasted from documents work, and `all` means every page.
+- With On Error set to Continue, the failed item lost its data and its file. It now keeps both and gets an `error` field.
+- A busy service (429 `server_busy`) was reported as "request limit reached" and failed the item. The node now waits and sends the request again up to three times, and only then says the service is busy.
+- Errors for a locked or damaged PDF pointed to API paths. They now name the Unlock and Repair operations.
+- Splitting into more than 100 files was explained as a file size problem. It now says to fill in Page Ranges.
+- A Binary Property with a stray space, an empty Output Binary Property, an API Base URL ending in `/` or `/api/v1`, and an API key pasted with a space or line break no longer fail.
+- Angle and Resolution (DPI) set by an expression are checked in the node, with a message that names the parameter.
+
+### Docs
+
+- Two README recipes did not work as written (attachments through Split Out, ZIP through Compression into separate items). Both are replaced with steps that were run in n8n.
+
 ## 0.2.0 (2026-12-15)
 
 Eight new operations. Workflows built with 0.1.x keep working without changes.

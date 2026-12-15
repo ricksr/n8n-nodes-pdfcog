@@ -62,17 +62,18 @@ Already installed? Update under Settings → Community nodes to get the operatio
 | Parameter | Used by | Meaning |
 |-----------|---------|---------|
 | Operation | all | One of the eleven operations above |
-| Binary Property | all | Field that holds the input PDF (default `data`) |
+| Binary Property | all | Field that holds the input PDF (default `data`). For Merge with several fields: a list such as `data,data2`, or a pattern such as `attachment_*` for every PDF attachment |
 | Take PDFs From | Merge | **All Incoming Items** merges one PDF per item into a single output item. **Several Fields on Each Item** merges the binary fields you list, per item |
 | Password | Unlock, Protect | The password to remove or to set |
 | Pages | Extract Pages, Delete Pages | Required. Page numbers and ranges such as `1-3,7`. The first page is 1 |
-| Pages | Rotate, Extract Text, Render to Image | Optional. Leave empty for all pages |
+| Pages | Rotate, Extract Text, Render to Image | Optional. Leave empty, or write `all`, for all pages |
 | Page Ranges | Split | Optional. Each range becomes one file: `1-3,4,5-9` gives three files. Leave empty for one file per page |
 | Angle | Rotate | 90, 180 or 270 degrees clockwise |
 | Text Format | Extract Text | Plain text, or JSON per page |
 | Keep Layout | Extract Text | Keeps columns and tables aligned with spaces |
 | Image Format | Render to Image | PNG or JPG |
 | Resolution (DPI) | Render to Image | 30 to 200, default 100 |
+| Return Files As | Split, Render to Image | **ZIP File** (default) gives one item with a ZIP. **One Item per File** gives each part or page image as its own item |
 | Output Binary Property | operations that return a file | Field the result is written to (default `data`) |
 
 ## What each operation returns
@@ -82,21 +83,25 @@ Every output item keeps the JSON of the incoming item and adds a `quickPdf` obje
 | Operation | Result |
 |-----------|--------|
 | Merge | One PDF, `merged.pdf` |
-| Split | A ZIP with one PDF per page or range, `<name>-split.zip` |
+| Split | A ZIP with one PDF per page or range, `<name>-split.zip`. With One Item per File: one item per part, for example `report-part-001-p1-2.pdf`. Up to 100 parts per request |
 | Extract Pages, Delete Pages, Rotate, Unlock, Protect, Repair | One PDF, named after the input, for example `report-rotated.pdf` |
-| Extract Text, plain | The text in `json.text`. Pages are separated by a form feed character |
+| Extract Text, plain | The text in `json.text`, and `json.textFound`. Pages are separated by a form feed character |
 | Extract Text, JSON | `json.pages` (one entry per page), `json.pageCount` and `json.textFound` |
 | Render to Image, one page | The image itself, for example `report-page-2.png` |
-| Render to Image, several pages | A ZIP of images, `<name>-pages.zip`. Up to 20 pages per request |
+| Render to Image, several pages | A ZIP of images, `<name>-pages.zip`. With One Item per File: one item per page, for example `report-page-002.png`. Up to 20 pages per request |
 | Get Info | `json.info` with `pages`, `pageSizes`, `encrypted`, `metadata` and more. The input file is passed through untouched |
 
-To work with the files inside a ZIP, add n8n's **Compression** node after this one and choose Decompress.
+To loop over the parts of a Split or the pages of Render to Image, set **Return Files As** to One Item per File. Every item carries its position in `json.quickPdf.index` and the total in `json.quickPdf.count`.
 
 Scanned PDFs have no text layer, so Extract Text returns `textFound: false` for them. Run them through an OCR step first.
 
+Page lists are forgiving: `1-3,7`, `1 - 3, 7` and one number per line all mean the same.
+
 ## Recipes
 
-**Merge email attachments into one PDF.** Gmail Trigger (download attachments) → Split Out, so each attachment is its own item → Quick PDF Tools, Merge, All Incoming Items → send or store `merged.pdf`.
+**Merge email attachments into one PDF.** Gmail Trigger (download attachments) → Quick PDF Tools, Merge, Several Fields on Each Item, Binary Property `attachment_*` → send or store `merged.pdf`. Attachments that are not PDFs are left out.
+
+**Merge files from several items.** Any nodes that give one PDF per item → Quick PDF Tools, Merge, All Incoming Items → one item with `merged.pdf`.
 
 **Read a locked bank statement with AI.** Google Drive download → Quick PDF Tools, Unlock → Quick PDF Tools, Extract Text → your AI node with `{{ $json.text }}`.
 
@@ -104,7 +109,9 @@ Scanned PDFs have no text layer, so Extract Text returns `textFound: false` for 
 
 **Preview image for a chat message.** Quick PDF Tools, Render to Image, Pages `1`, JPG → Slack or Telegram with the image attached.
 
-**Split a scanned batch.** Quick PDF Tools, Split, Page Ranges `1-2,3-4,5-6` → Compression, Decompress → one item per document.
+**Split a scanned batch.** Quick PDF Tools, Split, Page Ranges `1-2,3-4,5-6`, Return Files As One Item per File → one item per document, ready for a loop or an upload node.
+
+**Unlock only what is locked.** Quick PDF Tools, Get Info → If `{{ $json.info.encrypted }}` → Quick PDF Tools, Unlock on the true branch → both branches continue to the same next node.
 
 Importable examples:
 
@@ -123,13 +130,16 @@ The node shows the API's own message and adds a hint where there is something yo
 | 400 | The request is not usable: not a PDF, a wrong password, a page list the file does not have | Check the input file and the parameters |
 | 401 | The API key was not accepted | Check the credential or create a new key |
 | 413 | The file or the result is over the size limit of your tier | Use a smaller file or a higher tier |
-| 429 | The account has used its hourly or daily allowance | Wait for the window to reset or move to a higher tier |
+| 429, limit reached | The account has used its hourly or daily allowance | Wait for the window to reset or move to a higher tier |
+| 429, busy | The service is handling other files; this does not count against your allowance | The node waits and tries again three times by itself. If it still fails, turn on Retry On Fail in the node settings |
 
-Turn on **Continue On Fail** in the node settings to get the error on the item instead of stopping the workflow.
+A locked PDF tells you to run Unlock first, and a damaged one to try Repair.
+
+To keep a workflow running when one file fails, set **On Error** to Continue in the node settings. The failed item keeps its data and its file and gets an `error` field, so an error branch can still work with it.
 
 ## Limits and plans
 
-Limits apply per account, across all of its API keys. Each run of the node on one item is one request. Merge is one request for the whole set of files.
+Limits apply per account, across all of its API keys. Each run of the node on one item is one request. Merge is one request for the whole set of files, and the file size limit applies to those files together.
 
 | Tier | Requests per hour | Requests per day | Max file size |
 |------|-------------------|------------------|---------------|

@@ -32,7 +32,7 @@ const { QuickPdf } = require(path.join(root, "dist/nodes/QuickPdf/QuickPdf.node.
 const node = new QuickPdf();
 
 /** A small valid PDF with `pageCount` pages; page n carries the text "<label> page n". */
-function makePdf(pageCount, label = "Sample") {
+function makePdf(pageCount, label = "Sample", { blank = false } = {}) {
   const objects = [];
   const add = (body) => {
     objects.push(body);
@@ -43,7 +43,7 @@ function makePdf(pageCount, label = "Sample") {
   const font = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
   const kids = [];
   for (let n = 1; n <= pageCount; n++) {
-    const stream = `BT /F1 24 Tf 72 720 Td (${label} page ${n}) Tj ET`;
+    const stream = blank ? "" : `BT /F1 24 Tf 72 720 Td (${label} page ${n}) Tj ET`;
     const content = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
     kids.push(
       add(
@@ -316,6 +316,99 @@ await check("Files that n8n keeps on disk or in S3 are read through n8n, merge",
   assert.equal(await pageCountOf(bytesOf(merged)), 7);
 });
 
+await check("Split can return one item per part", async () => {
+  const out = await run({ operation: "split", pages: "1-2,3-5", filesOutput: "items" }, input());
+  assert.equal(out.length, 2);
+  assert.deepEqual(out.map((item) => item.binary.data.fileName), ["report-part-001-p1-2.pdf", "report-part-002-p3-5.pdf"]);
+  assert.deepEqual(out.map((item) => item.json.quickPdf.index), [1, 2]);
+  assert.equal(out[0].json.quickPdf.count, 2);
+  assert.equal(out[0].json.id, 7);
+  assert.deepEqual(out.map((item) => item.pairedItem), [{ item: 0 }, { item: 0 }]);
+  assert.equal(await pageCountOf(bytesOf(out[0])), 2);
+  assert.equal(await pageCountOf(bytesOf(out[1])), 3);
+});
+
+await check("Render to Image can return one item per page", async () => {
+  const out = await run({ operation: "renderImage", pages: "2-4", dpi: 40, filesOutput: "items", outputBinaryPropertyName: "image" }, input());
+  assert.equal(out.length, 3);
+  assert.deepEqual(out.map((item) => item.binary.image.fileName), ["report-page-002.png", "report-page-003.png", "report-page-004.png"]);
+  for (const item of out) {
+    assert.equal(item.binary.image.mimeType, "image/png");
+    assert.equal(bytesOf(item, "image").subarray(1, 4).toString("latin1"), "PNG");
+    assert.ok(item.binary.data, "the input PDF stays on each item");
+  }
+});
+
+await check("One item per file with a single page still gives one item", async () => {
+  const out = await run({ operation: "renderImage", pages: "3", dpi: 40, filesOutput: "items" }, input());
+  assert.equal(out.length, 1);
+  assert.equal(out[0].binary.data.fileName, "report-page-3.png");
+  assert.equal(out[0].json.quickPdf.count, 1);
+});
+
+await check("Merge takes every PDF field that matches a pattern, in natural order", async () => {
+  const binary = {};
+  for (const n of [10, 2, 1]) binary[`attachment_${n}`] = binaryOf(makePdf(1, `Doc${n}`), `doc-${n}.pdf`);
+  binary.attachment_3 = binaryOf(Buffer.from("not a pdf"), "photo.jpg", "image/jpeg");
+  binary.other = binaryOf(two, "other.pdf");
+  const [item] = await run({ operation: "merge", mergeSource: "fields", binaryPropertyName: "attachment_*" }, [{ json: {}, binary }]);
+  assert.equal(item.json.quickPdf.files, 3);
+  const [text] = await run({ operation: "extractText" }, [{ json: {}, binary: { data: item.binary.data } }]);
+  assert.match(text.json.text, /Doc1 page 1[\s\S]*Doc2 page 1[\s\S]*Doc10 page 1/);
+});
+
+await check("A pattern that matches fewer than two PDFs lists the fields the item has", async () => {
+  await assert.rejects(
+    run({ operation: "merge", mergeSource: "fields", binaryPropertyName: "attachment_*" }, [{ json: {}, binary: { data: binaryOf(five, "a.pdf") } }]),
+    (error) => {
+      assert.match(error.message, /at least two PDFs/);
+      assert.match(error.description, /Binary fields on this item: data/);
+      return true;
+    },
+  );
+});
+
+await check("Page lists typed with spaces, new lines or pasted dashes mean what they say", async () => {
+  for (const [typed, expected] of [["1 2", 2], ["1\n2\n3", 3], ["1 \u2013 3", 3], ["1; 4 ,5,", 3], ["\uff11-\uff12", 2]]) {
+    const [item] = await run({ operation: "extractPages", pages: typed }, input());
+    assert.equal(await pageCountOf(bytesOf(item)), expected, JSON.stringify(typed));
+  }
+  const [all] = await run({ operation: "rotate", pages: "all" }, input());
+  assert.equal(await pageCountOf(bytesOf(all)), 5);
+});
+
+await check("Extract Text says when a PDF has no text", async () => {
+  const [withText] = await run({ operation: "extractText" }, input());
+  assert.equal(withText.json.textFound, true);
+  const [blank] = await run({ operation: "extractText" }, input(makePdf(2, "", { blank: true }), "scan.pdf"));
+  assert.equal(blank.json.textFound, false);
+  assert.equal(blank.json.text.trim(), "");
+});
+
+await check("A locked PDF points to the Unlock operation, not to an API path", async () => {
+  const [locked] = await run({ operation: "protect", password: "secret123" }, input());
+  await assert.rejects(run({ operation: "extractText" }, [{ json: {}, binary: { data: locked.binary.data } }]), (error) => {
+    assert.equal(error.message, "This PDF is password protected.");
+    assert.match(error.description, /Unlock operation/);
+    assert.doesNotMatch(`${error.message} ${error.description}`, /\/api\//);
+    return true;
+  });
+});
+
+await check("Angle and resolution outside their range are refused before any request", async () => {
+  const before = requests;
+  await assert.rejects(run({ operation: "rotate", angle: "45" }, input()), /Angle must be 90, 180 or 270/);
+  await assert.rejects(run({ operation: "renderImage", dpi: 500 }, input()), /Resolution \(DPI\) must be a number from 30 to 200/);
+  assert.equal(requests, before);
+  const [item] = await run({ operation: "rotate", angle: -90 }, input());
+  assert.ok(isPdf(bytesOf(item)));
+});
+
+await check("Binary Property with a stray space and an empty Output Binary Property still work", async () => {
+  const [item] = await run({ operation: "rotate", binaryPropertyName: " data ", outputBinaryPropertyName: "" }, input());
+  assert.equal(item.binary.data.fileName, "report-rotated.pdf");
+});
+
 await check("A bad page list fails with the API's own message", async () => {
   await assert.rejects(run({ operation: "extractPages", pages: "abc" }, input()), (error) => {
     assert.equal(error.httpCode, "400");
@@ -354,6 +447,8 @@ await check("Continue On Fail returns the error on the item instead of stopping"
   const out = await run({ operation: "getInfo" }, items, { continueOnFail: true });
   assert.equal(out.length, 2);
   assert.ok(out[0].json.error);
+  assert.equal(out[0].json.id, 7, "the failed item keeps its JSON");
+  assert.equal(out[0].binary.data.fileName, "bad.pdf", "the failed item keeps its file");
   assert.equal(out[1].json.info.pages, 2);
 });
 

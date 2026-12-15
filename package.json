@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-quickpdf",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Verified n8n community node for PDFs: merge, split, rotate, extract pages and text, render pages to images, unlock, protect and repair. Works on n8n Cloud, nothing to install on the host.",
   "keywords": [
     "n8n-community-node-package",

@@ -7,7 +7,7 @@ import type {
   INodeTypeDescription,
   JsonObject,
 } from "n8n-workflow";
-import { NodeApiError, NodeConnectionType, NodeOperationError } from "n8n-workflow";
+import { NodeApiError, NodeConnectionType, NodeOperationError, sleep } from "n8n-workflow";
 
 type PdfResource = "document";
 type PdfOperation =
@@ -60,6 +60,12 @@ const FILE_RESULT_OPERATIONS: PdfOperation[] = [
   "unlock",
 ];
 
+/**
+ * Waits, in milliseconds, before a request is sent again after the API answered "server busy".
+ * Busy answers are not counted against the account's allowance, and a FormData body can be sent again.
+ */
+const BUSY_RETRY_WAITS_MS = [2000, 4000, 6000];
+
 const KEYS_URL = "https://quickpdftools.net/developers/?utm_source=n8n&utm_medium=node&utm_campaign=error#keys";
 const PLANS_URL = "https://quickpdftools.net/plans/?utm_source=n8n&utm_medium=node&utm_campaign=error";
 
@@ -94,8 +100,111 @@ function dispositionFileName(header: unknown): string {
   return match ? decodeURIComponent(match[1]).trim() : "";
 }
 
+/**
+ * A page list as people type or paste it, in the form the API takes ("1-3,7").
+ * Spaces, new lines and semicolons between numbers become commas, so "1 2" is pages 1 and 2 and
+ * never page 12. Dashes pasted from documents and full-width digits are accepted. "all" means
+ * every page, which the API expresses as an empty list.
+ */
+function normalizePages(raw: unknown): string {
+  const text = String(raw ?? "")
+    .normalize("NFKC")
+    .trim();
+  if (/^all$/i.test(text)) return "";
+  return text
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
+    .replace(/\s*-\s*/g, "-")
+    .replace(/[\s;\u3001]+/g, ",")
+    .replace(/,+/g, ",")
+    .replace(/^,|,$/g, "");
+}
+
+/** The address of the API without a trailing slash or a pasted "/api/v1". */
+function normalizeApiBase(raw: unknown): string {
+  const base = String(raw ?? "")
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/api\/v1$/i, "");
+  return base || "https://api.quickpdftools.net";
+}
+
+/**
+ * The files of a ZIP whose entries are stored without compression, in archive order.
+ * Returns null for anything else (a compressed entry, a damaged archive): unpacking those needs
+ * an inflate library, and a verified community node may not carry dependencies.
+ */
+function readStoredZip(zip: Buffer): Array<{ name: string; data: Buffer }> | null {
+  let end = -1;
+  for (let at = zip.length - 22; at >= 0 && at >= zip.length - 22 - 0xffff; at--) {
+    if (zip.readUInt32LE(at) === 0x06054b50) {
+      end = at;
+      break;
+    }
+  }
+  if (end < 0) return null;
+  const count = zip.readUInt16LE(end + 10);
+  let entry = zip.readUInt32LE(end + 16);
+  const files: Array<{ name: string; data: Buffer }> = [];
+  for (let n = 0; n < count; n++) {
+    if (entry + 46 > zip.length || zip.readUInt32LE(entry) !== 0x02014b50) return null;
+    const method = zip.readUInt16LE(entry + 10);
+    const size = zip.readUInt32LE(entry + 20);
+    const nameLength = zip.readUInt16LE(entry + 28);
+    const local = zip.readUInt32LE(entry + 42);
+    const name = zip.toString("utf8", entry + 46, entry + 46 + nameLength);
+    entry += 46 + nameLength + zip.readUInt16LE(entry + 30) + zip.readUInt16LE(entry + 32);
+    if (name.endsWith("/")) continue;
+    if (method !== 0) return null;
+    if (local + 30 > zip.length || zip.readUInt32LE(local) !== 0x04034b50) return null;
+    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+    if (start + size > zip.length) return null;
+    files.push({ name: name.split("/").pop() || name, data: zip.subarray(start, start + size) });
+  }
+  return files;
+}
+
+/** Binary field names of an item that match a name or a pattern with "*", in natural order. */
+function matchBinaryFields(binary: INodeExecutionData["binary"], pattern: string): string[] {
+  if (!pattern.includes("*")) return [pattern];
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+  const matcher = new RegExp(`^${escaped}$`);
+  return Object.keys(binary || {})
+    .filter((name) => matcher.test(name))
+    .filter((name) => {
+      const file = (binary || {})[name];
+      return file.mimeType === "application/pdf" || /\.pdf$/i.test(file.fileName || "");
+    })
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+/** What the API says, without the parts that only make sense to someone calling it by hand. */
+function cleanApiMessage(message: string): string {
+  return message
+    .replace(/\s*(?:Unlock it first with|Try) \/api\/v1\/pdf\/[a-z-]+(?: first)?\./i, "")
+    .replace(/\s*Send "pages" to group them\./i, "")
+    .trim();
+}
+
 /** Plain-language help for the failures a workflow builder can act on. */
 function describeFailure(statusCode: number, code: string): string | undefined {
+  if (code === "encrypted_pdf") {
+    return "Run the file through the Unlock operation first, with its password.";
+  }
+  if (code === "unreadable_pdf") {
+    return "The file may be damaged. Try the Repair operation on it first.";
+  }
+  if (code === "missing_file") {
+    return "The previous node passed a file with no content.";
+  }
+  if (code === "too_many_parts") {
+    return 'Fill in "Page Ranges" so the result has at most 100 files, for example 1-50,51-100.';
+  }
+  if (code === "output_too_large") {
+    return undefined;
+  }
+  if (code === "server_busy") {
+    return 'This is not your request allowance: the service is handling other files. The node already tried again three times. Turn on "Retry On Fail" in the node settings, or run it again in a moment.';
+  }
   if (statusCode === 429) {
     return `This account has used its hourly or daily request allowance. Wait for the window to reset, or move to a higher tier at ${PLANS_URL}`;
   }
@@ -265,7 +374,7 @@ export class QuickPdf implements INodeType {
             resource: ["document"],
           },
         },
-        hint: "For Merge with several fields on each item, list the fields in merge order, separated by commas",
+        hint: "For Merge with several fields on each item, list the fields in merge order, separated by commas. A pattern such as attachment_* takes every PDF attachment.",
         description: "Name of the binary field that holds the input PDF",
       },
       {
@@ -415,6 +524,31 @@ export class QuickPdf implements INodeType {
         description: "Dots per inch, from 30 to 200. Higher values give sharper and larger images.",
       },
       {
+        displayName: "Return Files As",
+        name: "filesOutput",
+        type: "options",
+        noDataExpression: true,
+        displayOptions: {
+          show: {
+            resource: ["document"],
+            operation: ["renderImage", "split"],
+          },
+        },
+        options: [
+          {
+            name: "One Item per File",
+            value: "items",
+            description: "Each page image or each part of the PDF becomes its own item, ready for the next node",
+          },
+          {
+            name: "ZIP File",
+            value: "zip",
+            description: "One item with a ZIP of all files. A single rendered page is returned as the image itself.",
+          },
+        ],
+        default: "zip",
+      },
+      {
         displayName: "Output Binary Property",
         name: "outputBinaryPropertyName",
         type: "string",
@@ -425,7 +559,7 @@ export class QuickPdf implements INodeType {
             operation: FILE_RESULT_OPERATIONS,
           },
         },
-        hint: "Split returns a ZIP. Render to Image returns the image for one page and a ZIP for several.",
+        hint: 'Split and Render to Image write a ZIP here, or one file per item when "Return Files As" is set to One Item per File',
         description: "Name of the binary field to write the resulting file to",
       },
     ],
@@ -436,7 +570,7 @@ export class QuickPdf implements INodeType {
     const returnData: INodeExecutionData[] = [];
 
     const credentials = await this.getCredentials("quickPdfApi");
-    const apiBase = String(credentials.apiBase || "https://api.quickpdftools.net").replace(/\/$/, "");
+    const apiBase = normalizeApiBase(credentials.apiBase);
 
     /**
      * The PDF in a binary field of an item, as bytes ready for a multipart form.
@@ -464,18 +598,32 @@ export class QuickPdf implements INodeType {
 
     /** Send the form and return the result body, or throw the API's own error message. */
     const callApi = async (operation: PdfOperation, form: FormData, itemIndex: number) => {
-      const response = await this.helpers.httpRequestWithAuthentication.call(this, "quickPdfApi", {
-        method: "POST",
-        url: `${apiBase}/api/v1/pdf/${OPERATIONS[operation].path}`,
-        body: form,
-        encoding: "arraybuffer",
-        returnFullResponse: true,
-        ignoreHttpStatusErrors: true,
-        json: false,
-      });
+      const send = async () => {
+        const answer = await this.helpers.httpRequestWithAuthentication.call(this, "quickPdfApi", {
+          method: "POST",
+          url: `${apiBase}/api/v1/pdf/${OPERATIONS[operation].path}`,
+          body: form,
+          encoding: "arraybuffer",
+          returnFullResponse: true,
+          ignoreHttpStatusErrors: true,
+          json: false,
+        });
+        return {
+          answer,
+          status: Number(answer.statusCode || 0),
+          bytes: Buffer.isBuffer(answer.body) ? answer.body : Buffer.from(answer.body as ArrayBuffer),
+        };
+      };
 
-      const statusCode = Number(response.statusCode || 0);
-      const body = Buffer.isBuffer(response.body) ? response.body : Buffer.from(response.body as ArrayBuffer);
+      let sent = await send();
+      for (const wait of BUSY_RETRY_WAITS_MS) {
+        if (sent.status !== 429 || !sent.bytes.includes("server_busy")) break;
+        await sleep(wait);
+        sent = await send();
+      }
+      const response = sent.answer;
+      const statusCode = sent.status;
+      const body = sent.bytes;
       const contentType = String(response.headers?.["content-type"] || "").toLowerCase();
       const result = OPERATIONS[operation].result;
       const expectsJson = result === "info" || result === "text";
@@ -485,12 +633,14 @@ export class QuickPdf implements INodeType {
         let code = "";
         try {
           const parsed = JSON.parse(body.toString("utf8")) as { error?: string; code?: string };
-          message = parsed.error || parsed.code || message;
+          message = cleanApiMessage(parsed.error || "") || parsed.code || message;
           code = parsed.code || "";
         } catch {
           /* non-JSON body */
         }
-        if (statusCode === 429) message = "Quick PDF Tools request limit reached";
+        if (code === "server_busy") message = "Quick PDF Tools is busy right now";
+        else if (statusCode === 429) message = "Quick PDF Tools request limit reached";
+        if (code === "missing_file") message = "The input file is empty";
         throw new NodeApiError(this.getNode(), { message, code } as JsonObject, {
           message,
           description: describeFailure(statusCode, code),
@@ -511,30 +661,67 @@ export class QuickPdf implements INodeType {
       inputFileName: string | undefined,
       outputField: string,
       extra: IDataObject = {},
-    ): Promise<INodeExecutionData> => {
+      separateFiles = false,
+    ): Promise<INodeExecutionData[]> => {
       const spec = OPERATIONS[operation];
       const meta: IDataObject = { resource, operation, apiBase, bytes: result.body.length, ...extra };
 
       if (spec.result === "info") {
         const info = JSON.parse(result.body.toString("utf8")) as IDataObject;
-        return { json: { ...source.json, info, quickPdf: meta }, binary: source.binary };
+        return [{ json: { ...source.json, info, quickPdf: meta }, binary: source.binary }];
       }
 
       if (spec.result === "text") {
         if (result.contentType.includes("application/json")) {
           const parsed = JSON.parse(result.body.toString("utf8")) as IDataObject;
-          return { json: { ...source.json, ...parsed, quickPdf: meta }, binary: source.binary };
+          return [{ json: { ...source.json, ...parsed, quickPdf: meta }, binary: source.binary }];
         }
-        return {
-          json: { ...source.json, text: result.body.toString("utf8"), quickPdf: meta },
-          binary: source.binary,
-        };
+        const text = result.body.toString("utf8");
+        return [
+          {
+            json: { ...source.json, text, textFound: /\S/.test(text), quickPdf: meta },
+            binary: source.binary,
+          },
+        ];
       }
 
       const base = baseName(inputFileName);
       let fileName = `${base}${spec.suffix}.pdf`;
       let mimeType = "application/pdf";
       if (spec.result === "zip" || result.contentType.includes("application/zip")) {
+        const files = separateFiles ? readStoredZip(result.body) : null;
+        if (files?.length) {
+          const separate: INodeExecutionData[] = [];
+          for (const [index, file] of files.entries()) {
+            const partName = `${base}-${file.name}`;
+            const partType = /\.png$/i.test(file.name)
+              ? "image/png"
+              : /\.jpe?g$/i.test(file.name)
+                ? "image/jpeg"
+                : "application/pdf";
+            separate.push({
+              json: {
+                ...source.json,
+                quickPdf: {
+                  ...meta,
+                  bytes: file.data.length,
+                  fileName: partName,
+                  mimeType: partType,
+                  index: index + 1,
+                  count: files.length,
+                },
+              },
+              binary: {
+                ...(source.binary || {}),
+                [outputField]: await this.helpers.prepareBinaryData(file.data, partName, partType),
+              },
+            });
+          }
+          return separate;
+        }
+        if (separateFiles) {
+          meta.note = "The files could not be separated, so the ZIP is returned. Add a Compression node to unpack it.";
+        }
         fileName = `${base}${spec.suffix}.zip`;
         mimeType = "application/zip";
       } else if (spec.result === "image") {
@@ -547,13 +734,19 @@ export class QuickPdf implements INodeType {
       meta.fileName = fileName;
       meta.mimeType = mimeType;
 
-      return {
-        json: { ...source.json, quickPdf: meta },
-        binary: {
-          ...(source.binary || {}),
-          [outputField]: await this.helpers.prepareBinaryData(result.body, fileName, mimeType),
+      if (separateFiles && spec.result !== "pdf") {
+        meta.index = 1;
+        meta.count = 1;
+      }
+      return [
+        {
+          json: { ...source.json, quickPdf: meta },
+          binary: {
+            ...(source.binary || {}),
+            [outputField]: await this.helpers.prepareBinaryData(result.body, fileName, mimeType),
+          },
         },
-      };
+      ];
     };
 
     const rethrow = (error: unknown): never => {
@@ -577,7 +770,7 @@ export class QuickPdf implements INodeType {
       try {
         const resource = this.getNodeParameter("resource", 0) as PdfResource;
         const field = (this.getNodeParameter("binaryPropertyName", 0) as string).split(",")[0].trim();
-        const outputField = this.getNodeParameter("outputBinaryPropertyName", 0) as string;
+        const outputField = String(this.getNodeParameter("outputBinaryPropertyName", 0, "data") || "").trim() || "data";
         if (items.length < 2) {
           throw new NodeOperationError(this.getNode(), "Merge needs at least two PDFs", {
             description:
@@ -589,7 +782,7 @@ export class QuickPdf implements INodeType {
         const form = new FormData();
         for (const file of files) appendFile(form, file);
         const result = await callApi("merge", form, 0);
-        const merged = await buildItem(
+        const [merged] = await buildItem(
           "merge",
           resource,
           result,
@@ -621,22 +814,28 @@ export class QuickPdf implements INodeType {
         if (!spec) {
           throw new NodeOperationError(this.getNode(), `Unknown operation "${operation}"`, { itemIndex: i });
         }
-        const binaryPropertyName = this.getNodeParameter("binaryPropertyName", i) as string;
-        const outputBinaryPropertyName = this.getNodeParameter("outputBinaryPropertyName", i, "data") as string;
+        const binaryPropertyName = String(this.getNodeParameter("binaryPropertyName", i) ?? "").trim();
+        const outputBinaryPropertyName =
+          String(this.getNodeParameter("outputBinaryPropertyName", i, "data") || "").trim() || "data";
 
         const form = new FormData();
         const extra: IDataObject = {};
         let inputFileName: string | undefined;
 
         if (operation === "merge") {
-          const fields = binaryPropertyName
-            .split(",")
-            .map((name) => name.trim())
-            .filter(Boolean);
+          const fields: string[] = [];
+          for (const name of binaryPropertyName.split(",").map((part) => part.trim())) {
+            if (!name) continue;
+            for (const field of matchBinaryFields(items[i].binary, name)) {
+              // A pattern never adds a field twice; a field you list twice is merged twice.
+              if (!name.includes("*") || !fields.includes(field)) fields.push(field);
+            }
+          }
           if (fields.length < 2) {
+            const available = Object.keys(items[i].binary || {}).join(", ") || "none";
             throw new NodeOperationError(this.getNode(), "Merge needs at least two PDFs", {
               itemIndex: i,
-              description: 'List two or more binary fields in "Binary Property", separated by commas, for example data,data2.',
+              description: `List two or more binary fields in "Binary Property", separated by commas, for example data,data2, or use a pattern such as attachment_*. Binary fields on this item: ${available}.`,
             });
           }
           const files: Array<{ binary: IBinaryData; buffer: Buffer }> = [];
@@ -659,7 +858,7 @@ export class QuickPdf implements INodeType {
         }
 
         if (["deletePages", "extractPages", "extractText", "renderImage", "rotate", "split"].includes(operation)) {
-          const pages = String(this.getNodeParameter("pages", i, "") ?? "").replace(/\s+/g, "");
+          const pages = normalizePages(this.getNodeParameter("pages", i, ""));
           if (!pages && (operation === "deletePages" || operation === "extractPages")) {
             throw new NodeOperationError(this.getNode(), "Pages is required for this operation", {
               itemIndex: i,
@@ -670,7 +869,15 @@ export class QuickPdf implements INodeType {
         }
 
         if (operation === "rotate") {
-          form.append("angle", String(this.getNodeParameter("angle", i, "90")));
+          const rawAngle = this.getNodeParameter("angle", i, "90");
+          const angle = ((Number(rawAngle) % 360) + 360) % 360;
+          if (rawAngle === "" || rawAngle === null || ![90, 180, 270].includes(angle)) {
+            throw new NodeOperationError(this.getNode(), "Angle must be 90, 180 or 270 degrees", {
+              itemIndex: i,
+              description: `The node received "${String(rawAngle)}".`,
+            });
+          }
+          form.append("angle", String(angle));
         }
 
         if (operation === "extractText") {
@@ -680,11 +887,22 @@ export class QuickPdf implements INodeType {
 
         if (operation === "renderImage") {
           form.append("format", this.getNodeParameter("imageFormat", i, "png") as string);
-          form.append("dpi", String(this.getNodeParameter("dpi", i, 100)));
+          const rawDpi = this.getNodeParameter("dpi", i, 100);
+          const dpi = Math.round(Number(rawDpi));
+          if (rawDpi === "" || rawDpi === null || !Number.isFinite(dpi) || dpi < 30 || dpi > 200) {
+            throw new NodeOperationError(this.getNode(), "Resolution (DPI) must be a number from 30 to 200", {
+              itemIndex: i,
+              description: `The node received "${String(rawDpi)}".`,
+            });
+          }
+          form.append("dpi", String(dpi));
         }
 
         const result = await callApi(operation, form, i);
-        const item = await buildItem(
+        const separateFiles =
+          (operation === "split" || operation === "renderImage") &&
+          (this.getNodeParameter("filesOutput", i, "zip") as string) === "items";
+        const built = await buildItem(
           operation,
           resource,
           result,
@@ -692,11 +910,17 @@ export class QuickPdf implements INodeType {
           inputFileName,
           outputBinaryPropertyName,
           extra,
+          separateFiles,
         );
-        returnData.push({ ...item, pairedItem: { item: i } });
+        for (const item of built) returnData.push({ ...item, pairedItem: { item: i } });
       } catch (error) {
         if (this.continueOnFail()) {
-          returnData.push({ json: { error: (error as Error).message }, pairedItem: { item: i } });
+          // Keep the item's data and file, so an error branch can still work with them.
+          returnData.push({
+            json: { ...items[i].json, error: (error as Error).message },
+            binary: items[i].binary,
+            pairedItem: { item: i },
+          });
           continue;
         }
         rethrow(error);
