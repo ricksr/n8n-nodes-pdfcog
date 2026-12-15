@@ -37,3 +37,9 @@ jobs:
 
       - name: Check that dist/ is committed and up to date
         run: git diff --exit-code -- dist
+
+      # The scan n8n runs before it verifies a release. A version that fails it is not offered
+      # to n8n users, even though npm accepts it.
+      - name: n8n community package scan
+        if: matrix.node-version == '22'
+        run: npm run scan

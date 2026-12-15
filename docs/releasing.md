@@ -31,5 +31,6 @@ A publish run that fails with `ENEEDAUTH` means neither is in place.
 ## Before tagging
 
 - `npm view n8n-nodes-quickpdf dependencies` must stay empty: verified nodes may not have runtime dependencies. `npm run validate` checks this.
-- `npx @n8n/scan-community-package n8n-nodes-quickpdf` runs n8n's own scan against the published package.
+- `npm run scan` runs n8n's own scan on the working tree, and CI runs it on every pull request. It must pass: n8n does not offer a version that fails it, even though npm accepts the publish. 0.2.0 was published with six scan errors (missing `pairedItem` on returned items, one action label) and was never offered by n8n; 0.2.1 fixed them.
+- After publishing, `npx @n8n/scan-community-package n8n-nodes-quickpdf` repeats the scan against npm, including the provenance check.
 - The `author.email` in `package.json` must match the npm maintainer email, or the n8n Creator Portal cannot match the package to its author.

@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-quickpdf",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Verified n8n community node for PDFs: merge, split, rotate, extract pages and text, render pages to images, unlock, protect and repair. Works on n8n Cloud, nothing to install on the host.",
   "keywords": [
     "n8n-community-node-package",
@@ -56,7 +56,8 @@
     "n8n:local": "node scripts/n8n-local.mjs",
     "n8n:bootstrap": "node scripts/n8n-docker-bootstrap.mjs",
     "n8n:seed": "node scripts/n8n-seed-credential.mjs",
-    "test:operations": "node scripts/test-operations.mjs"
+    "test:operations": "node scripts/test-operations.mjs",
+    "scan": "npx --yes @n8n/scan-community-package ."
   },
   "files": [
     "dist"

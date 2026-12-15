@@ -26,7 +26,9 @@ npm run validate
 
 n8n reviews verified community nodes, and a release that breaks one of these is rejected:
 
+- `npm run scan` passes. It is the scan n8n runs on every release, and CI runs it too.
 - No runtime `dependencies` in `package.json`. Only `peerDependencies` on `n8n-workflow`.
+- Every item the node returns carries `pairedItem`, written in the object itself where the item is created.
 - The node keeps the Resource and Operation parameters, and Operation stays required.
 - The node reads parameters and credentials only: no environment variables, no files on the host.
 - Releases are published from GitHub Actions with npm provenance, never from a laptop.
