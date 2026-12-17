@@ -40,6 +40,7 @@ const env = {
   N8N_DIAGNOSTICS_ENABLED: "false",
   N8N_PERSONALIZATION_ENABLED: "false",
   N8N_PORT: "5688",
+  N8N_LISTEN_ADDRESS: "127.0.0.1",
   N8N_RUNNERS_ENABLED: "false",
   DB_SQLITE_POOL_SIZE: "2",
   N8N_BLOCK_ENV_ACCESS_IN_NODE: "false",
@@ -139,6 +140,7 @@ for (const [i, slug] of slugs.entries()) {
     // Real webhook: start n8n, activate, post a PDF, read the answer.
     // n8n 2.x: publish:workflow; older: update:workflow --active=true.
     const pub = run(["publish:workflow", `--id=${id}`]);
+    console.log("publish:", pub.status, (pub.stdout + pub.stderr).slice(-300));
     if (pub.status !== 0) run(["update:workflow", `--id=${id}`, "--active=true"]);
     const log = path.join(home, "n8n-start.log");
     const child = spawn(n8nBin, ["start"], { env, stdio: ["ignore", fs.openSync(log, "w"), fs.openSync(log, "a")] });
@@ -151,7 +153,13 @@ for (const [i, slug] of slugs.entries()) {
     if (up) {
       const form = new FormData();
       form.append("file", new Blob([fs.readFileSync(path.join(fixtures, "form.pdf"))], { type: "application/pdf" }), "contract.pdf");
-      const res = await fetch("http://127.0.0.1:5688/webhook/pdfcog-stamp", { method: "POST", body: form }).catch((e) => ({ ok: false, status: String(e) }));
+      // n8n answers /healthz before it has registered the webhooks of active workflows: retry while it says 404.
+      let res;
+      for (let t = 0; t < 30; t++) {
+        res = await fetch("http://127.0.0.1:5688/webhook/pdfcog-stamp", { method: "POST", body: form }).catch((e) => ({ ok: false, status: String(e) }));
+        if (res.status !== 404) break;
+        await new Promise((w) => setTimeout(w, 2000));
+      }
       const buf = res.ok ? Buffer.from(await res.arrayBuffer()) : Buffer.alloc(0);
       if (!res.ok) console.log(fs.readFileSync(log, "utf8").slice(-2500));
       check(`${slug}: webhook answers with a PDF`, res.ok && buf.subarray(0, 5).toString() === "%PDF-", `status ${res.status}, ${buf.length} bytes`);
