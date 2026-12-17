@@ -44,6 +44,20 @@ const env = {
   DB_SQLITE_POOL_SIZE: "2",
   N8N_BLOCK_ENV_ACCESS_IN_NODE: "false",
 };
+// Async variant: spawnSync would block this process, which also serves the fixture files.
+const runAsync = (args, timeoutMs) =>
+  new Promise((resolve) => {
+    const child = spawn(n8nBin, args, { env });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => (stdout += d));
+    child.stderr.on("data", (d) => (stderr += d));
+    const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+    child.on("close", (status, signal) => {
+      clearTimeout(timer);
+      resolve({ status, signal, stdout, stderr });
+    });
+  });
 const run = (args, opts = {}) => spawnSync(n8nBin, args, { env, encoding: "utf8", ...opts });
 
 // Local server for fixtures.
@@ -108,13 +122,14 @@ for (const [i, slug] of slugs.entries()) {
   const wf = prepare(slug, id);
   const file = path.join(home, `${slug}.json`);
   const webhook = wf.nodes.find((n) => n.type === "n8n-nodes-base.webhook");
+  if (webhook) wf.active = true;
   fs.writeFileSync(file, JSON.stringify([wf]));
   r = run(["import:workflow", `--input=${file}`]);
   check(`${slug}: imports into n8n`, r.status === 0, r.status === 0 ? "" : (r.stderr || r.stdout).slice(-300));
   if (r.status !== 0) continue;
 
   if (!webhook) {
-    r = run(["execute", `--id=${id}`], { timeout: 480000, maxBuffer: 64 * 1024 * 1024 });
+    r = await runAsync(["execute", `--id=${id}`], 480000);
     const out = (r.stdout || "") + (r.stderr || "");
     check(`${slug}: runs end to end`, r.status === 0 && /Execution was successful/i.test(out), r.status === 0 ? "" : "exit " + r.status + " signal " + r.signal + "\n" + out.slice(-3000));
     if (slug.includes("google-sheets")) {
@@ -125,7 +140,8 @@ for (const [i, slug] of slugs.entries()) {
     // n8n 2.x: publish:workflow; older: update:workflow --active=true.
     const pub = run(["publish:workflow", `--id=${id}`]);
     if (pub.status !== 0) run(["update:workflow", `--id=${id}`, "--active=true"]);
-    const child = spawn(n8nBin, ["start"], { env, stdio: "ignore" });
+    const log = path.join(home, "n8n-start.log");
+    const child = spawn(n8nBin, ["start"], { env, stdio: ["ignore", fs.openSync(log, "w"), fs.openSync(log, "a")] });
     let up = false;
     for (let t = 0; t < 90 && !up; t++) {
       await new Promise((res) => setTimeout(res, 2000));
@@ -137,6 +153,7 @@ for (const [i, slug] of slugs.entries()) {
       form.append("file", new Blob([fs.readFileSync(path.join(fixtures, "form.pdf"))], { type: "application/pdf" }), "contract.pdf");
       const res = await fetch("http://127.0.0.1:5688/webhook/pdfcog-stamp", { method: "POST", body: form }).catch((e) => ({ ok: false, status: String(e) }));
       const buf = res.ok ? Buffer.from(await res.arrayBuffer()) : Buffer.alloc(0);
+      if (!res.ok) console.log(fs.readFileSync(log, "utf8").slice(-2500));
       check(`${slug}: webhook answers with a PDF`, res.ok && buf.subarray(0, 5).toString() === "%PDF-", `status ${res.status}, ${buf.length} bytes`);
       check(`${slug}: result is password protected`, buf.includes("/Encrypt"));
       fs.writeFileSync(path.join(home, `${slug}.out.pdf`), buf);
