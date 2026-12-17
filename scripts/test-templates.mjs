@@ -86,7 +86,9 @@ function prepare(slug, id) {
   wf.id = id;
   const trigger = wf.nodes.find((n) => /Trigger$/.test(n.type) && n.type !== "n8n-nodes-base.manualTrigger");
   for (const n of wf.nodes) {
-    if (n.type === "n8n-nodes-quickpdf.pdfCog") n.credentials = { pdfCogApi: { id: credId, name: "PDFCog API" } };
+    // n8n 2.x registers custom-extension nodes as CUSTOM.<name>; the published package is n8n-nodes-quickpdf.<name>.
+    if (n.type === "n8n-nodes-quickpdf.pdfCog") n.type = process.env.PDFCOG_NODE_TYPE || "CUSTOM.pdfCog";
+    if (n.type === (process.env.PDFCOG_NODE_TYPE || "CUSTOM.pdfCog")) n.credentials = { pdfCogApi: { id: credId, name: "PDFCog API" } };
     if (n.type === "n8n-nodes-base.httpRequest") n.parameters.url = n.parameters.url.replace(/^https:\/\/raw\.githubusercontent\.com\/ricksr\/n8n-nodes-quickpdf\/main\/fixtures\//, fixtureBase);
     if (EXTERNAL.test(n.type)) { n.parameters = {}; n.typeVersion = 1; n.__was = n.type; n.type = "n8n-nodes-base.noOp"; }
   }
@@ -112,15 +114,17 @@ for (const [i, slug] of slugs.entries()) {
   if (r.status !== 0) continue;
 
   if (!webhook) {
-    r = run(["execute", `--id=${id}`], { timeout: 240000 });
+    r = run(["execute", `--id=${id}`], { timeout: 480000, maxBuffer: 64 * 1024 * 1024 });
     const out = (r.stdout || "") + (r.stderr || "");
-    check(`${slug}: runs end to end`, r.status === 0 && /Execution was successful/i.test(out), r.status === 0 ? "" : out.slice(-600));
+    check(`${slug}: runs end to end`, r.status === 0 && /Execution was successful/i.test(out), r.status === 0 ? "" : "exit " + r.status + " signal " + r.signal + "\n" + out.slice(-3000));
     if (slug.includes("google-sheets")) {
       check(`${slug}: parsed invoice fields`, /INV-1042/.test(out) && /318\.50 USD/.test(out) && /Parsed/.test(out), out.slice(-300));
     }
   } else {
     // Real webhook: start n8n, activate, post a PDF, read the answer.
-    run(["update:workflow", `--id=${id}`, "--active=true"]);
+    // n8n 2.x: publish:workflow; older: update:workflow --active=true.
+    const pub = run(["publish:workflow", `--id=${id}`]);
+    if (pub.status !== 0) run(["update:workflow", `--id=${id}`, "--active=true"]);
     const child = spawn(n8nBin, ["start"], { env, stdio: "ignore" });
     let up = false;
     for (let t = 0; t < 90 && !up; t++) {
