@@ -81,6 +81,8 @@
     "test:operations": "node scripts/test-operations.mjs",
     "scan": "npx --yes @n8n/scan-community-package .",
     "test:jobs": "node scripts/test-jobs.mjs",
+    "test:templates": "node scripts/test-templates.mjs",
+    "build:templates": "node scripts/build-gallery-templates.mjs",
     "test:local": "node scripts/local-api.mjs -- node scripts/test-operations.mjs"
   },
   "files": [

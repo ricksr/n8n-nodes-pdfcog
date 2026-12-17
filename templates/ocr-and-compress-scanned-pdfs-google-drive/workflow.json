@@ -1,0 +1,227 @@
+{
+  "name": "OCR and compress scanned PDFs from Google Drive with PDFCog",
+  "nodes": [
+    {
+      "id": "n-25",
+      "name": "Sticky Note 25",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -200
+      ],
+      "parameters": {
+        "content": "### How it works\nWatches a Google Drive folder. Every new scanned PDF is made searchable with OCR, shrunk, and saved to a second folder. It is for offices that scan paper and want to search and share the files.\n\n1. **Watch scans folder** fires when a file is added.\n2. **Download scan** fetches the PDF.\n3. **Make searchable (OCR)** adds a text layer with PDFCog.\n4. **Reduce file size** compresses it for email and upload limits.\n5. **Save to finished folder** uploads the result.\n\n### Setup\n- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- Add a Google Drive credential, pick the folder to watch in the first node and the output folder in the last.\n\n### Limits\nKeep the output folder different from the watched folder, or the flow will process its own files. Very large scans can take a minute; PDFCog handles long jobs for you.",
+        "width": 520,
+        "height": 600
+      }
+    },
+    {
+      "id": "n-31",
+      "name": "Sticky Note 31",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        60
+      ],
+      "parameters": {
+        "content": "## Pick up the scan\nA new file in the watched folder starts the run.",
+        "width": 520,
+        "height": 300,
+        "color": 7
+      }
+    },
+    {
+      "id": "n-32",
+      "name": "Sticky Note 32",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        460,
+        60
+      ],
+      "parameters": {
+        "content": "## Improve the PDF\nOCR first, then compress so the text layer stays.",
+        "width": 520,
+        "height": 300,
+        "color": 7
+      }
+    },
+    {
+      "id": "n-33",
+      "name": "Sticky Note 33",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        60
+      ],
+      "parameters": {
+        "content": "## Store it\nUpload to a different folder.",
+        "width": 280,
+        "height": 300,
+        "color": 7
+      }
+    },
+    {
+      "id": "d-26",
+      "name": "Watch scans folder",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "event": "fileCreated",
+        "options": {}
+      }
+    },
+    {
+      "id": "d-27",
+      "name": "Download scan",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        240,
+        200
+      ],
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "p-28",
+      "name": "Make searchable (OCR)",
+      "type": "n8n-nodes-quickpdf.pdfCog",
+      "typeVersion": 1,
+      "position": [
+        480,
+        200
+      ],
+      "parameters": {
+        "resource": "document",
+        "operation": "ocr",
+        "binaryPropertyName": "data",
+        "outputBinaryPropertyName": "data"
+      }
+    },
+    {
+      "id": "p-29",
+      "name": "Reduce file size",
+      "type": "n8n-nodes-quickpdf.pdfCog",
+      "typeVersion": 1,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "resource": "document",
+        "operation": "compress",
+        "binaryPropertyName": "data",
+        "compressionLevel": "balanced",
+        "outputBinaryPropertyName": "data"
+      }
+    },
+    {
+      "id": "d-30",
+      "name": "Save to finished folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        960,
+        200
+      ],
+      "parameters": {
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $binary.data.fileName }}",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "options": {}
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Watch scans folder": {
+      "main": [
+        [
+          {
+            "node": "Download scan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download scan": {
+      "main": [
+        [
+          {
+            "node": "Make searchable (OCR)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make searchable (OCR)": {
+      "main": [
+        [
+          {
+            "node": "Reduce file size",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reduce file size": {
+      "main": [
+        [
+          {
+            "node": "Save to finished folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

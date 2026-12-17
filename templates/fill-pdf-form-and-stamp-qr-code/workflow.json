@@ -1,0 +1,278 @@
+{
+  "name": "Fill a PDF form from data and stamp a QR code with PDFCog",
+  "nodes": [
+    {
+      "id": "n-34",
+      "name": "Sticky Note 34",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -200
+      ],
+      "parameters": {
+        "content": "### How it works\nFills a fillable PDF form from your data and stamps a QR code that links to the record. It is for HR, school and permit workflows that still hand out PDF forms.\n\n1. **Run with sample applicant** starts the flow; replace with a Form, Webhook or Sheets trigger.\n2. **Set applicant data** holds the values.\n3. **Fetch form template** downloads a sample fillable form. Use your own file here.\n4. **Fill form fields** writes the values into the form and flattens it.\n5. **Make QR code** creates a QR image for the applicant's record address.\n6. **Stamp QR code on page** places it at the bottom right.\n\n### Setup\n- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- For your own form, run the PDFCog **Get Form Fields** operation once to see the exact field names, then map them in **Fill form fields**.\n\n### Limits\nThe result is a binary PDF on the last item. Add an email, Drive or Respond to Webhook node to deliver it.",
+        "width": 520,
+        "height": 640
+      }
+    },
+    {
+      "id": "n-41",
+      "name": "Sticky Note 41",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        60
+      ],
+      "parameters": {
+        "content": "## Data and form\nYour values and the blank form.",
+        "width": 760,
+        "height": 300,
+        "color": 7
+      }
+    },
+    {
+      "id": "n-42",
+      "name": "Sticky Note 42",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        700,
+        60
+      ],
+      "parameters": {
+        "content": "## Fill\nField names must match the form.",
+        "width": 240,
+        "height": 300,
+        "color": 7
+      }
+    },
+    {
+      "id": "n-43",
+      "name": "Sticky Note 43",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        60
+      ],
+      "parameters": {
+        "content": "## QR code\nCreate the image, then stamp it onto the PDF.",
+        "width": 520,
+        "height": 300,
+        "color": 7
+      }
+    },
+    {
+      "id": "t-35",
+      "name": "Run with sample applicant",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "s-36",
+      "name": "Set applicant data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        200
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "applicationId",
+              "value": "APP-2026-0042",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "name",
+              "value": "Jane Doe",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "agree",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "f4",
+              "name": "department",
+              "value": "Engineering",
+              "type": "string"
+            },
+            {
+              "id": "f5",
+              "name": "plan",
+              "value": "Priority",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "h-37",
+      "name": "Fetch form template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        200
+      ],
+      "parameters": {
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/form.pdf",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "p-38",
+      "name": "Fill form fields",
+      "type": "n8n-nodes-quickpdf.pdfCog",
+      "typeVersion": 1,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "resource": "document",
+        "operation": "fillForm",
+        "binaryPropertyName": "data",
+        "formValuesSource": "json",
+        "formValuesJson": "={{ JSON.stringify({\n  \"Applicant name\": $('Set applicant data').item.json.name,\n  \"Agree to terms\": $('Set applicant data').item.json.agree,\n  \"Department\": $('Set applicant data').item.json.department,\n  \"Plan\": $('Set applicant data').item.json.plan\n}) }}",
+        "flatten": true,
+        "outputBinaryPropertyName": "data"
+      }
+    },
+    {
+      "id": "p-39",
+      "name": "Make QR code",
+      "type": "n8n-nodes-quickpdf.pdfCog",
+      "typeVersion": 1,
+      "position": [
+        960,
+        200
+      ],
+      "parameters": {
+        "resource": "document",
+        "operation": "makeBarcode",
+        "barcodeText": "={{ 'https://example.com/applications/' + $('Set applicant data').item.json.applicationId }}",
+        "barcodeType": "qrcode",
+        "barcodeFormat": "png",
+        "barcodeOptions": {
+          "scale": 4,
+          "errorCorrection": "Q",
+          "fileName": "={{ $('Set applicant data').item.json.applicationId }}-qr"
+        },
+        "outputBinaryPropertyName": "qr"
+      }
+    },
+    {
+      "id": "p-40",
+      "name": "Stamp QR code on page",
+      "type": "n8n-nodes-quickpdf.pdfCog",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        200
+      ],
+      "parameters": {
+        "resource": "document",
+        "operation": "watermark",
+        "binaryPropertyName": "data",
+        "watermarkSource": "image",
+        "watermarkImageProperty": "qr",
+        "watermarkOptions": {
+          "position": "bottom-right",
+          "opacity": 1,
+          "rotation": 0,
+          "scale": 0.15
+        },
+        "outputBinaryPropertyName": "data"
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Run with sample applicant": {
+      "main": [
+        [
+          {
+            "node": "Set applicant data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set applicant data": {
+      "main": [
+        [
+          {
+            "node": "Fetch form template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch form template": {
+      "main": [
+        [
+          {
+            "node": "Fill form fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fill form fields": {
+      "main": [
+        [
+          {
+            "node": "Make QR code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make QR code": {
+      "main": [
+        [
+          {
+            "node": "Stamp QR code on page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
