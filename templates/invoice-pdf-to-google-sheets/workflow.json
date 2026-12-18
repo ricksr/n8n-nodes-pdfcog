@@ -1,0 +1,215 @@
+{
+  "name": "Extract invoice data from PDFs into Google Sheets with PDFCog",
+  "nodes": [
+    {
+      "id": "n-8",
+      "name": "Sticky Note 8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -200
+      ],
+      "parameters": {
+        "content": "### How it works\nReads invoice PDFs and adds one row per invoice to a Google Sheet. It is for anyone who types supplier invoices into a spreadsheet by hand.\n\n1. **Run with sample invoice** starts the flow. Replace it with a Google Drive, Gmail or Webhook trigger that delivers PDFs.\n2. **Fetch sample invoice** downloads a public example. Replace it with your own file source.\n3. **Read invoice text** extracts the text layer with PDFCog.\n4. **Pick out invoice fields** finds number, date, supplier and total. A row that misses a field is marked **Needs review**.\n5. **Add row to sheet** appends the row.\n\n### Setup\n- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- Create a Google Sheet with the headers fileName, supplier, invoiceNumber, invoiceDate, total, status, pages, then pick it in the last node with a Google Sheets credential.\n\n### Limits\nWorks on PDFs that contain real text. For scans, run the OCR template first. The patterns suit common English layouts and need editing for others.",
+        "width": 520,
+        "height": 620
+      }
+    },
+    {
+      "id": "n-14",
+      "name": "Sticky Note 14",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        60
+      ],
+      "parameters": {
+        "content": "## Get the invoice\nA sample file stands in for your Drive, Gmail or webhook source.",
+        "width": 520,
+        "height": 300,
+        "color": 7
+      }
+    },
+    {
+      "id": "n-15",
+      "name": "Sticky Note 15",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        440,
+        60
+      ],
+      "parameters": {
+        "content": "## Read and parse\nPDFCog gives the text, the Code node picks the fields.",
+        "width": 520,
+        "height": 300,
+        "color": 7
+      }
+    },
+    {
+      "id": "n-16",
+      "name": "Sticky Note 16",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        60
+      ],
+      "parameters": {
+        "content": "## Save\nOne row per invoice. Rows with missing fields say Needs review.",
+        "width": 280,
+        "height": 300,
+        "color": 7
+      }
+    },
+    {
+      "id": "t-9",
+      "name": "Run with sample invoice",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "h-10",
+      "name": "Fetch sample invoice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        200
+      ],
+      "parameters": {
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/sample-invoice.pdf",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "p-11",
+      "name": "Read invoice text",
+      "type": "n8n-nodes-quickpdf.pdfCog",
+      "typeVersion": 1,
+      "position": [
+        480,
+        200
+      ],
+      "parameters": {
+        "resource": "document",
+        "operation": "extractText",
+        "binaryPropertyName": "data",
+        "pages": "",
+        "textFormat": "text",
+        "keepLayout": true
+      }
+    },
+    {
+      "id": "c-12",
+      "name": "Pick out invoice fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Reads the text of each invoice and pulls out the fields. Edit the patterns for your suppliers' layouts.\nconst pick = (text, re) => { const m = text.match(re); return m ? m[1].trim() : ''; };\nreturn $input.all().map((item) => {\n  const text = item.json.text || '';\n  const invoiceNumber = pick(text, /invoice\\s*(?:no\\.?|number|#)?\\s*[:#]?\\s*([A-Z0-9][A-Z0-9-]{1,})/i);\n  const invoiceDate = pick(text, /(?:invoice\\s*)?date\\s*[:\\-]?\\s*(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[\\/.]\\d{1,2}[\\/.]\\d{2,4}|[A-Z][a-z]{2,8}\\.? \\d{1,2},? \\d{4})/i);\n  const total = pick(text, /(?:total\\s*due|amount\\s*due|grand\\s*total|total)\\s*[:\\-]?\\s*([$€£]?\\s?[\\d.,]+(?:\\s?[A-Z]{3})?)/i);\n  const supplier = text.split(/\\r?\\n/).map((l) => l.trim()).find((l) => l) || '';\n  const fileName = item.binary?.data?.fileName || '';\n  const complete = Boolean(invoiceNumber && total);\n  return { json: { fileName, supplier, invoiceNumber, invoiceDate, total, status: complete ? 'Parsed' : 'Needs review', pages: item.json.pageCount ?? '' } };\n});"
+      }
+    },
+    {
+      "id": "g-13",
+      "name": "Add row to sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        200
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Run with sample invoice": {
+      "main": [
+        [
+          {
+            "node": "Fetch sample invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch sample invoice": {
+      "main": [
+        [
+          {
+            "node": "Read invoice text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read invoice text": {
+      "main": [
+        [
+          {
+            "node": "Pick out invoice fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick out invoice fields": {
+      "main": [
+        [
+          {
+            "node": "Add row to sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

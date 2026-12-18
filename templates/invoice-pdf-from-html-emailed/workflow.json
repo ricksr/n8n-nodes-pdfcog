@@ -1,0 +1,203 @@
+{
+  "name": "Create invoice PDFs from HTML and email them with PDFCog",
+  "nodes": [
+    {
+      "id": "n-1",
+      "name": "Sticky Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -200
+      ],
+      "parameters": {
+        "content": "### How it works\nTurns invoice data into a branded PDF and emails it. It is for freelancers and small teams who still build invoices by hand.\n\n1. **Run with sample invoice** starts the flow. Swap it for a Schedule, Webhook, Form or Google Sheets trigger.\n2. **Set invoice details** holds every value you change.\n3. **Create invoice PDF** renders an HTML template to an A4 PDF with PDFCog, with page numbers in the footer.\n4. **Email invoice** sends the PDF as an attachment.\n\n### Setup\n- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1). Install steps: https://docs.n8n.io/integrations/community-nodes/installation/\n- Create a PDFCog API key at https://pdfcog.com (free tier included) and add it as a **PDFCog API** credential.\n- Add a Gmail credential, or replace the last node with Outlook, SMTP or Google Drive.\n- Edit the values in **Set invoice details**, including the recipient email.\n\n### Customization\nEdit the HTML in **Create invoice PDF** to change the layout, logo or currency. One item in gives one PDF out, so many rows make many invoices.",
+        "width": 520,
+        "height": 560
+      }
+    },
+    {
+      "id": "n-6",
+      "name": "Sticky Note 6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        60
+      ],
+      "parameters": {
+        "content": "## Prepare the data\nEvery value you change lives here. Replace with your own source.",
+        "width": 520,
+        "height": 300,
+        "color": 7
+      }
+    },
+    {
+      "id": "n-7",
+      "name": "Sticky Note 7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        440,
+        60
+      ],
+      "parameters": {
+        "content": "## Build and send\nPDFCog renders the HTML to a PDF, then Gmail attaches and sends it.",
+        "width": 520,
+        "height": 300,
+        "color": 7
+      }
+    },
+    {
+      "id": "t-2",
+      "name": "Run with sample invoice",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "s-3",
+      "name": "Set invoice details",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        200
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "invoiceNumber",
+              "value": "1042",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "customerName",
+              "value": "Northwind Traders",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "customerEmail",
+              "value": "billing@example.com",
+              "type": "string"
+            },
+            {
+              "id": "f4",
+              "name": "description",
+              "value": "Consulting, March",
+              "type": "string"
+            },
+            {
+              "id": "f5",
+              "name": "total",
+              "value": "318.50 USD",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "p-4",
+      "name": "Create invoice PDF",
+      "type": "n8n-nodes-quickpdf.pdfCog",
+      "typeVersion": 1,
+      "position": [
+        480,
+        200
+      ],
+      "parameters": {
+        "resource": "document",
+        "operation": "convertHtml",
+        "html": "=<!doctype html>\n<html>\n<head>\n<style>\n  body { font-family: Helvetica, Arial, sans-serif; color: #1c1c1c; }\n  h1 { font-size: 22pt; margin: 0 0 4pt; }\n  .muted { color: #666; }\n  table { width: 100%; border-collapse: collapse; margin-top: 18pt; }\n  th, td { text-align: left; padding: 6pt 0; border-bottom: 1px solid #ddd; }\n  .amount { text-align: right; }\n  .total { font-size: 14pt; font-weight: bold; text-align: right; margin-top: 14pt; }\n</style>\n</head>\n<body>\n  <h1>Invoice {{ $json.invoiceNumber }}</h1>\n  <p class=\"muted\">Billed to {{ $json.customerName }}</p>\n  <table>\n    <tr><th>Description</th><th class=\"amount\">Amount</th></tr>\n    <tr><td>{{ $json.description }}</td><td class=\"amount\">{{ $json.total }}</td></tr>\n  </table>\n  <p class=\"total\">Total due: {{ $json.total }}</p>\n</body>\n</html>",
+        "paperSize": "a4",
+        "orientation": "portrait",
+        "margin": "15mm",
+        "printBackground": true,
+        "renderOptions": {
+          "footer": "<div style=\"font-size:8pt; width:100%; text-align:center;\">Page <span class=\"pageNumber\"></span> of <span class=\"totalPages\"></span></div>"
+        },
+        "outputFileName": "=invoice-{{ $json.invoiceNumber }}",
+        "outputBinaryPropertyName": "data"
+      }
+    },
+    {
+      "id": "g-5",
+      "name": "Email invoice",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Set invoice details').item.json.customerEmail }}",
+        "subject": "=Invoice {{ $('Set invoice details').item.json.invoiceNumber }} from Example Studio",
+        "message": "=Hello {{ $('Set invoice details').item.json.customerName }},\n\nPlease find invoice {{ $('Set invoice details').item.json.invoiceNumber }} attached. Total due: {{ $('Set invoice details').item.json.total }}.\n\nThank you.",
+        "options": {
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Run with sample invoice": {
+      "main": [
+        [
+          {
+            "node": "Set invoice details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set invoice details": {
+      "main": [
+        [
+          {
+            "node": "Create invoice PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create invoice PDF": {
+      "main": [
+        [
+          {
+            "node": "Email invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
