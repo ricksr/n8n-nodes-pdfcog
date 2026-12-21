@@ -23,7 +23,7 @@ n8n picks up new versions of a verified node after its own review. Until then, n
 
 Either of these, set up once:
 
-- **Trusted publisher (no secret to keep):** on npm, package Settings → Trusted Publishers → GitHub Actions, with owner `ricksr`, repository `n8n-nodes-quickpdf`, workflow `publish.yml` and no environment.
+- **Trusted publisher (no secret to keep):** on npm, package Settings → Trusted Publishers → GitHub Actions, with owner `ricksr`, repository `n8n-nodes-pdfcog`, workflow `publish.yml` and no environment.
 - **Token:** a granular npm token with read and write access to this package, saved as the repository secret `NPM_TOKEN`.
 
 npm offers Trusted Publishers only for a package that already exists, so the first publish of `n8n-nodes-pdfcog` needs the token.

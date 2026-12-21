@@ -180,7 +180,7 @@ Works on PDFs that contain real text. For scans, run the OCR template first. The
       typeVersion: 4.2,
       position: [240, 200],
       parameters: {
-        url: "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/sample-invoice.pdf",
+        url: "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/sample-invoice.pdf",
         options: { response: { response: { responseFormat: "file", outputPropertyName: "data" } } },
       },
     },
@@ -312,7 +312,7 @@ The result is a binary PDF on the last item. Add an email, Drive or Respond to W
       ["department", "Engineering"],
       ["plan", "Priority"],
     ]),
-    { id: uid("h"), name: "Fetch form template", type: "n8n-nodes-base.httpRequest", typeVersion: 4.2, position: [480, 200], parameters: { url: "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/form.pdf", options: { response: { response: { responseFormat: "file", outputPropertyName: "data" } } } } },
+    { id: uid("h"), name: "Fetch form template", type: "n8n-nodes-base.httpRequest", typeVersion: 4.2, position: [480, 200], parameters: { url: "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/form.pdf", options: { response: { response: { responseFormat: "file", outputPropertyName: "data" } } } } },
     pdfcog("Fill form fields", [720, 200], { operation: "fillForm", binaryPropertyName: "data", formValuesSource: "json", formValuesJson: "={{ JSON.stringify({\n  \"Applicant name\": $('Set applicant data').item.json.name,\n  \"Agree to terms\": $('Set applicant data').item.json.agree,\n  \"Department\": $('Set applicant data').item.json.department,\n  \"Plan\": $('Set applicant data').item.json.plan\n}) }}", flatten: true, outputBinaryPropertyName: "data" }),
     pdfcog("Make QR code", [960, 200], { operation: "makeBarcode", barcodeText: "={{ 'https://example.com/applications/' + $('Set applicant data').item.json.applicationId }}", barcodeType: "qrcode", barcodeFormat: "png", barcodeOptions: { scale: 4, errorCorrection: "Q", fileName: "={{ $('Set applicant data').item.json.applicationId }}-qr" }, outputBinaryPropertyName: "qr" }),
     pdfcog("Stamp QR code on page", [1200, 200], { operation: "watermark", binaryPropertyName: "data", watermarkSource: "image", watermarkImageProperty: "qr", watermarkOptions: { position: "bottom-right", opacity: 1, rotation: 0, scale: 0.15 }, outputBinaryPropertyName: "data" }),

@@ -14,7 +14,7 @@
     },
     {
       "parameters": {
-        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/five-pages.pdf",
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/five-pages.pdf",
         "options": {
           "response": {
             "response": {

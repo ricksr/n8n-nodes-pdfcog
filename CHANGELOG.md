@@ -1,8 +1,12 @@
 # Changelog
 
-All notable changes to `n8n-nodes-quickpdf` are listed here. Versions follow [semantic versioning](https://semver.org/).
+All notable changes to `n8n-nodes-pdfcog` are listed here. Versions follow [semantic versioning](https://semver.org/).
 
-## 0.6.0 (unreleased)
+## 0.6.1
+
+- Repository renamed to `ricksr/n8n-nodes-pdfcog`; package.json, README and docs point to the new repository and package. No code changes.
+
+## 0.6.0 (2026-12-21)
 
 First release as `n8n-nodes-pdfcog`. n8n asked for PDFCog to be a new package, because the rename in 0.5.0 would break existing workflows of the verified `n8n-nodes-quickpdf` node. Same node and operations as 0.5.1; the entries below belong to `n8n-nodes-quickpdf`.
 
