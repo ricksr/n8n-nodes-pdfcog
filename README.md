@@ -209,7 +209,7 @@ Importable examples:
 - [Quick test](./workflows/demo-verification.json): checks the install, the credential and one Unlock.
 - [Unlock before OCR](https://pdfcog.com/dashboard/oss/workflows/unlock-before-ocr-pdfcog-node.json): Google Drive download, password rule, Unlock, then your OCR or AI step.
 
-Import with Workflows → Import from File. Sample files: [`five-pages.pdf`](https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/five-pages.pdf) and [`locked.pdf`](https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/locked.pdf), a synthetic file with the password `secret123`.
+Import with Workflows → Import from File. Sample files: [`five-pages.pdf`](https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/five-pages.pdf) and [`locked.pdf`](https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/locked.pdf), a synthetic file with the password `secret123`.
 
 ## Errors
 
@@ -278,7 +278,7 @@ npm run validate
 
 ## Support
 
-- Bugs and requests for this node: [GitHub issues](https://github.com/ricksr/n8n-nodes-quickpdf/issues)
+- Bugs and requests for this node: [GitHub issues](https://github.com/ricksr/n8n-nodes-pdfcog/issues)
 - Account, billing and API questions: [pdfcog.com/contact/](https://pdfcog.com/contact/)
 - Security reports: see [SECURITY.md](./SECURITY.md)
 

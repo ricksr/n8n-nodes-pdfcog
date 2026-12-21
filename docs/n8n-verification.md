@@ -4,7 +4,7 @@ Use after **npm publish** from GitHub Actions (provenance required since May 202
 
 ## “Error getting author email from npm”
 
-`package.json` must include **`author.email`** and it must match your **npm maintainer email** (Creator Portal login). For this package: `sutirtharej@gmail.com` (same as `npm view n8n-nodes-quickpdf maintainers`). Fixed in **≥ 0.1.2** — republish, approve staged release if needed, resubmit.
+`package.json` must include **`author.email`** and it must match your **npm maintainer email** (Creator Portal login). For this package: `sutirtharej@gmail.com` (same as `npm view n8n-nodes-pdfcog maintainers`). Fixed in **≥ 0.1.2** — republish, approve staged release if needed, resubmit.
 
 ## If validation shows “Operation is required”
 
@@ -14,8 +14,8 @@ The portal expects the standard **Resource + Operation** pattern (and `required:
 
 Verified nodes must have **no `dependencies`** on npm (only `peerDependencies`: `n8n-workflow`). **0.1.3 and older** incorrectly listed `@n8n/scan-community-package` — that triggers this error.
 
-1. Confirm clean latest: `npm view n8n-nodes-quickpdf dependencies` → should be `undefined` or empty (use **≥ 0.1.4**).
-2. Pre-check: `npx @n8n/scan-community-package@beta n8n-nodes-quickpdf@0.1.6` (or current `latest`).
+1. Confirm clean latest: `npm view n8n-nodes-pdfcog dependencies` → should be `undefined` or empty (use **≥ 0.1.4**).
+2. Pre-check: `npx @n8n/scan-community-package@beta n8n-nodes-pdfcog@0.1.6` (or current `latest`).
 3. In Creator Portal, resubmit the npm URL and ensure the review picks **latest** after staged publish approval.
 
 Unverified install via Settings → Community nodes still works without verification.
@@ -26,13 +26,13 @@ Ensure `package.json` includes `"n8n": { "n8nNodesApiVersion": 1, "strict": true
 
 ## 1. Publish pipeline
 
-1. **npm trusted publisher** (no token): https://www.npmjs.com/package/n8n-nodes-quickpdf/settings  
+1. **npm trusted publisher** (no token): https://www.npmjs.com/package/n8n-nodes-pdfcog/settings  
    - Trusted Publishers → GitHub Actions  
    - Owner: `ricksr`  
-   - Repository: `n8n-nodes-quickpdf`  
+   - Repository: `n8n-nodes-pdfcog`  
    - Workflow: `publish.yml`
 
-   **Or** add `NPM_TOKEN` (granular publish token) to https://github.com/ricksr/n8n-nodes-quickpdf/settings/secrets/actions
+   **Or** add `NPM_TOKEN` (granular publish token) to https://github.com/ricksr/n8n-nodes-pdfcog/settings/secrets/actions
 
 2. Push tag to trigger publish:
 
@@ -43,12 +43,12 @@ Ensure `package.json` includes `"n8n": { "n8nNodesApiVersion": 1, "strict": true
 
    Or: GitHub → Actions → **publish** → **Run workflow**.
 
-3. Confirm: https://www.npmjs.com/package/n8n-nodes-quickpdf
+3. Confirm: https://www.npmjs.com/package/n8n-nodes-pdfcog
 
 ## 2. Pre-submit scan
 
 ```bash
-npx @n8n/scan-community-package n8n-nodes-quickpdf
+npx @n8n/scan-community-package n8n-nodes-pdfcog
 ```
 
 ## 3. Creator Portal
@@ -60,9 +60,9 @@ npx @n8n/scan-community-package n8n-nodes-quickpdf
 
 | Field | Value |
 |--------|--------|
-| npm package | `n8n-nodes-quickpdf` |
-| npm URL | https://www.npmjs.com/package/n8n-nodes-quickpdf |
-| GitHub | https://github.com/ricksr/n8n-nodes-quickpdf |
+| npm package | `n8n-nodes-pdfcog` |
+| npm URL | https://www.npmjs.com/package/n8n-nodes-pdfcog |
+| GitHub | https://github.com/ricksr/n8n-nodes-pdfcog |
 | Short description | Unlock, protect, and repair PDFs on n8n Cloud via PDFCog API (no qpdf on host). |
 | Long description | Built for password-protected bank/statements → OCR pipelines. Operations: unlock (known password), protect, repair. 15 MiB max; files deleted after processing. Docs: https://pdfcog.com/integrations/n8n/ |
 | License | MIT |
@@ -76,4 +76,4 @@ Short version: unlisted **2–3 min** screencast showing npm package → communi
 
 ## 5. Unverified install (works before verification)
 
-n8n Cloud → Settings → Community nodes → Install → `n8n-nodes-quickpdf`
+n8n Cloud → Settings → Community nodes → Install → `n8n-nodes-pdfcog`

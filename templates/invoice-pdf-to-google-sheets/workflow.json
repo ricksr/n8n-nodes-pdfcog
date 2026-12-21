@@ -85,7 +85,7 @@
         200
       ],
       "parameters": {
-        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/sample-invoice.pdf",
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/sample-invoice.pdf",
         "options": {
           "response": {
             "response": {

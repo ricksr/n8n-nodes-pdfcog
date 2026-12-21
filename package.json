@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-pdfcog",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Verified n8n community node for PDFs: convert HTML, web pages, Markdown, Office files and images to PDF, add watermarks and page numbers, fill PDF forms, make and read barcodes and QR codes, compress, OCR, merge, split, rotate, extract pages and text, unlock, protect and repair. Works on n8n Cloud, nothing to install on the host.",
   "keywords": [
     "n8n-community-node-package",
@@ -61,10 +61,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ricksr/n8n-nodes-quickpdf.git"
+    "url": "git+https://github.com/ricksr/n8n-nodes-pdfcog.git"
   },
   "bugs": {
-    "url": "https://github.com/ricksr/n8n-nodes-quickpdf/issues"
+    "url": "https://github.com/ricksr/n8n-nodes-pdfcog/issues"
   },
   "main": "index.js",
   "scripts": {

@@ -11,7 +11,7 @@
     },
     {
       "parameters": {
-        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/locked.pdf",
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/locked.pdf",
         "options": {
           "response": {
             "response": {
