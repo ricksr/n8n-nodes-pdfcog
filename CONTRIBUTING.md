@@ -12,7 +12,7 @@ Problems with an account, billing or the API itself go to [pdfcog.com/contact/](
 
 ```bash
 git clone https://github.com/ricksr/n8n-nodes-quickpdf.git
-cd n8n-nodes-quickpdf
+cd n8n-nodes-pdfcog
 npm install --ignore-scripts
 npm run build
 npm run validate

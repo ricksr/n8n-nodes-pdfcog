@@ -24,7 +24,7 @@
       },
       "id": "save",
       "name": "Save template (run once)",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         240,
@@ -53,7 +53,7 @@
       },
       "id": "fill",
       "name": "Convert Template to PDF",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         480,

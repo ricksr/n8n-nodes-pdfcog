@@ -101,8 +101,8 @@ function prepare(slug, id) {
   wf.id = id;
   const trigger = wf.nodes.find((n) => /Trigger$/.test(n.type) && n.type !== "n8n-nodes-base.manualTrigger");
   for (const n of wf.nodes) {
-    // n8n 2.x registers custom-extension nodes as CUSTOM.<name>; the published package is n8n-nodes-quickpdf.<name>.
-    if (n.type === "n8n-nodes-quickpdf.pdfCog") n.type = process.env.PDFCOG_NODE_TYPE || "CUSTOM.pdfCog";
+    // n8n 2.x registers custom-extension nodes as CUSTOM.<name>; the published package is n8n-nodes-pdfcog.<name>.
+    if (n.type === "n8n-nodes-pdfcog.pdfCog") n.type = process.env.PDFCOG_NODE_TYPE || "CUSTOM.pdfCog";
     if (n.type === (process.env.PDFCOG_NODE_TYPE || "CUSTOM.pdfCog")) n.credentials = { pdfCogApi: { id: credId, name: "PDFCog API" } };
     if (n.type === "n8n-nodes-base.httpRequest") n.parameters.url = n.parameters.url.replace(/^https:\/\/raw\.githubusercontent\.com\/ricksr\/n8n-nodes-quickpdf\/main\/fixtures\//, fixtureBase);
     if (EXTERNAL.test(n.type)) { n.parameters = {}; n.typeVersion = 1; n.__was = n.type; n.type = "n8n-nodes-base.noOp"; }

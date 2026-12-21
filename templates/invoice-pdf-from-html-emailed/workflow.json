@@ -11,7 +11,7 @@
         -200
       ],
       "parameters": {
-        "content": "### How it works\nTurns invoice data into a branded PDF and emails it. It is for freelancers and small teams who still build invoices by hand.\n\n1. **Run with sample invoice** starts the flow. Swap it for a Schedule, Webhook, Form or Google Sheets trigger.\n2. **Set invoice details** holds every value you change.\n3. **Create invoice PDF** renders an HTML template to an A4 PDF with PDFCog, with page numbers in the footer.\n4. **Email invoice** sends the PDF as an attachment.\n\n### Setup\n- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1). Install steps: https://docs.n8n.io/integrations/community-nodes/installation/\n- Create a PDFCog API key at https://pdfcog.com (free tier included) and add it as a **PDFCog API** credential.\n- Add a Gmail credential, or replace the last node with Outlook, SMTP or Google Drive.\n- Edit the values in **Set invoice details**, including the recipient email.\n\n### Customization\nEdit the HTML in **Create invoice PDF** to change the layout, logo or currency. One item in gives one PDF out, so many rows make many invoices.",
+        "content": "### How it works\nTurns invoice data into a branded PDF and emails it. It is for freelancers and small teams who still build invoices by hand.\n\n1. **Run with sample invoice** starts the flow. Swap it for a Schedule, Webhook, Form or Google Sheets trigger.\n2. **Set invoice details** holds every value you change.\n3. **Create invoice PDF** renders an HTML template to an A4 PDF with PDFCog, with page numbers in the footer.\n4. **Email invoice** sends the PDF as an attachment.\n\n### Setup\n- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 1.0.0). Install steps: https://docs.n8n.io/integrations/community-nodes/installation/\n- Create a PDFCog API key at https://pdfcog.com (free tier included) and add it as a **PDFCog API** credential.\n- Add a Gmail credential, or replace the last node with Outlook, SMTP or Google Drive.\n- Edit the values in **Set invoice details**, including the recipient email.\n\n### Customization\nEdit the HTML in **Create invoice PDF** to change the layout, logo or currency. One item in gives one PDF out, so many rows make many invoices.",
         "width": 520,
         "height": 560
       }
@@ -109,7 +109,7 @@
     {
       "id": "p-4",
       "name": "Create invoice PDF",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         480,

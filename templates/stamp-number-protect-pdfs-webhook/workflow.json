@@ -11,7 +11,7 @@
         -200
       ],
       "parameters": {
-        "content": "### How it works\nA small PDF finishing service. Send a PDF to the webhook and get it back stamped, numbered and password protected. It is for teams that circulate contracts, drafts or reports.\n\n1. **Receive PDF** accepts a multipart POST with the file in the field named **file**.\n2. **Add CONFIDENTIAL stamp** lays a diagonal text watermark over every page.\n3. **Number the pages** adds \"Page n of total\" at the bottom right.\n4. **Password-protect** encrypts the result with the password you set.\n5. **Return finished PDF** answers the request with the file.\n\n### Setup\n- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- Set your own password in **Password-protect**. Activate the workflow, then:\n  `curl -X POST -F file=@contract.pdf <production-webhook-url> -o stamped.pdf`\n\n### Customization\nChange the stamp text, colour or position, or remove steps you do not need. Add header authentication to the webhook before exposing it.",
+        "content": "### How it works\nA small PDF finishing service. Send a PDF to the webhook and get it back stamped, numbered and password protected. It is for teams that circulate contracts, drafts or reports.\n\n1. **Receive PDF** accepts a multipart POST with the file in the field named **file**.\n2. **Add CONFIDENTIAL stamp** lays a diagonal text watermark over every page.\n3. **Number the pages** adds \"Page n of total\" at the bottom right.\n4. **Password-protect** encrypts the result with the password you set.\n5. **Return finished PDF** answers the request with the file.\n\n### Setup\n- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 1.0.0): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- Set your own password in **Password-protect**. Activate the workflow, then:\n  `curl -X POST -F file=@contract.pdf <production-webhook-url> -o stamped.pdf`\n\n### Customization\nChange the stamp text, colour or position, or remove steps you do not need. Add header authentication to the webhook before exposing it.",
         "width": 520,
         "height": 600
       }
@@ -68,7 +68,7 @@
     {
       "id": "p-19",
       "name": "Add CONFIDENTIAL stamp",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         240,
@@ -91,7 +91,7 @@
     {
       "id": "p-20",
       "name": "Number the pages",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         480,
@@ -112,7 +112,7 @@
     {
       "id": "p-21",
       "name": "Password-protect",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         720,

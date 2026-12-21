@@ -8,7 +8,7 @@ Record **2–3 minutes**, **English** audio (optional but helps), **1080p** scre
 
 **Cloud-style path:**
 
-1. Install on your n8n instance: **Settings → Community nodes → Install** → `n8n-nodes-quickpdf` (latest on npm).
+1. Install on your n8n instance: **Settings → Community nodes → Install** → `n8n-nodes-pdfcog` (latest on npm).
 2. Create credential **PDFCog API**:
    - API Key: `pdfcog_live_…` (blur in the video)
    - API Base URL: `https://api.pdfcog.com`
@@ -23,8 +23,8 @@ Record **2–3 minutes**, **English** audio (optional but helps), **1080p** scre
 
 | # | Duration | On screen | Say (optional) |
 |---|----------|-----------|----------------|
-| 1 | 20s | [npm `n8n-nodes-quickpdf`](https://www.npmjs.com/package/n8n-nodes-quickpdf) — version, MIT, repo link | “This is the published community package.” |
-| 2 | 25s | n8n **Community nodes** install of `n8n-nodes-quickpdf`, refresh node panel | “Installing from npm on n8n Cloud / self-hosted.” |
+| 1 | 20s | [npm `n8n-nodes-pdfcog`](https://www.npmjs.com/package/n8n-nodes-pdfcog) — version, MIT, repo link | “This is the published community package.” |
+| 2 | 25s | n8n **Community nodes** install of `n8n-nodes-pdfcog`, refresh node panel | “Installing from npm on n8n Cloud / self-hosted.” |
 | 3 | 25s | Credentials → **PDFCog API** → fill fields → **Test** (blur API key while typing) | “The credential test checks the key against the usage endpoint.” |
 | 4 | 15s | Open imported **Demo for Creator Portal** workflow — show 3 nodes | “Fixture PDF, then the community node.” |
 | 5 | 40s | Open **PDFCog** — Resource **Document**, Operation **Unlock**, password `secret123` | “Unlock with a known password from the test file.” |
@@ -46,7 +46,7 @@ You do **not** need to demo Protect/Repair for the first review; Unlock on the p
 
 ## Links to paste in the submission note
 
-- npm: https://www.npmjs.com/package/n8n-nodes-quickpdf  
+- npm: https://www.npmjs.com/package/n8n-nodes-pdfcog  
 - GitHub: https://github.com/ricksr/n8n-nodes-quickpdf  
 - Docs: https://pdfcog.com/integrations/n8n/  
 - Test PDF: https://raw.githubusercontent.com/ricksr/n8n-nodes-quickpdf/main/fixtures/locked.pdf (password `secret123`)

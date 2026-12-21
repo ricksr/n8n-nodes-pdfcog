@@ -11,7 +11,7 @@
         -200
       ],
       "parameters": {
-        "content": "### How it works\nWatches a Google Drive folder. Every new scanned PDF is made searchable with OCR, shrunk, and saved to a second folder. It is for offices that scan paper and want to search and share the files.\n\n1. **Watch scans folder** fires when a file is added.\n2. **Download scan** fetches the PDF.\n3. **Make searchable (OCR)** adds a text layer with PDFCog.\n4. **Reduce file size** compresses it for email and upload limits.\n5. **Save to finished folder** uploads the result.\n\n### Setup\n- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- Add a Google Drive credential, pick the folder to watch in the first node and the output folder in the last.\n\n### Limits\nKeep the output folder different from the watched folder, or the flow will process its own files. Very large scans can take a minute; PDFCog handles long jobs for you.",
+        "content": "### How it works\nWatches a Google Drive folder. Every new scanned PDF is made searchable with OCR, shrunk, and saved to a second folder. It is for offices that scan paper and want to search and share the files.\n\n1. **Watch scans folder** fires when a file is added.\n2. **Download scan** fetches the PDF.\n3. **Make searchable (OCR)** adds a text layer with PDFCog.\n4. **Reduce file size** compresses it for email and upload limits.\n5. **Save to finished folder** uploads the result.\n\n### Setup\n- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 1.0.0): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- Add a Google Drive credential, pick the folder to watch in the first node and the output folder in the last.\n\n### Limits\nKeep the output folder different from the watched folder, or the flow will process its own files. Very large scans can take a minute; PDFCog handles long jobs for you.",
         "width": 520,
         "height": 600
       }
@@ -113,7 +113,7 @@
     {
       "id": "p-28",
       "name": "Make searchable (OCR)",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         480,
@@ -129,7 +129,7 @@
     {
       "id": "p-29",
       "name": "Reduce file size",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         720,

@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PDFCOG = "n8n-nodes-quickpdf.pdfCog";
+const PDFCOG = "n8n-nodes-pdfcog.pdfCog";
 
 let counter = 0;
 const uid = (p) => `${p}-${++counter}`;
@@ -70,7 +70,7 @@ Turns invoice data into a branded PDF and emails it. It is for freelancers and s
 4. **Email invoice** sends the PDF as an attachment.
 
 ### Setup
-- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1). Install steps: https://docs.n8n.io/integrations/community-nodes/installation/
+- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 1.0.0). Install steps: https://docs.n8n.io/integrations/community-nodes/installation/
 - Create a PDFCog API key at https://pdfcog.com (free tier included) and add it as a **PDFCog API** credential.
 - Add a Gmail credential, or replace the last node with Outlook, SMTP or Google Drive.
 - Edit the values in **Set invoice details**, including the recipient email.
@@ -150,7 +150,7 @@ Reads invoice PDFs and adds one row per invoice to a Google Sheet. It is for any
 5. **Add row to sheet** appends the row.
 
 ### Setup
-- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/
+- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 1.0.0): https://docs.n8n.io/integrations/community-nodes/installation/
 - Add a **PDFCog API** credential (key from https://pdfcog.com).
 - Create a Google Sheet with the headers fileName, supplier, invoiceNumber, invoiceDate, total, status, pages, then pick it in the last node with a Google Sheets credential.
 
@@ -209,7 +209,7 @@ A small PDF finishing service. Send a PDF to the webhook and get it back stamped
 5. **Return finished PDF** answers the request with the file.
 
 ### Setup
-- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/
+- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 1.0.0): https://docs.n8n.io/integrations/community-nodes/installation/
 - Add a **PDFCog API** credential (key from https://pdfcog.com).
 - Set your own password in **Password-protect**. Activate the workflow, then:
   \`curl -X POST -F file=@contract.pdf <production-webhook-url> -o stamped.pdf\`
@@ -245,7 +245,7 @@ Watches a Google Drive folder. Every new scanned PDF is made searchable with OCR
 5. **Save to finished folder** uploads the result.
 
 ### Setup
-- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/
+- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 1.0.0): https://docs.n8n.io/integrations/community-nodes/installation/
 - Add a **PDFCog API** credential (key from https://pdfcog.com).
 - Add a Google Drive credential, pick the folder to watch in the first node and the output folder in the last.
 
@@ -282,7 +282,7 @@ Fills a fillable PDF form from your data and stamps a QR code that links to the 
 6. **Stamp QR code on page** places it at the bottom right.
 
 ### Setup
-- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/
+- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 1.0.0): https://docs.n8n.io/integrations/community-nodes/installation/
 - Add a **PDFCog API** credential (key from https://pdfcog.com).
 - For your own form, run the PDFCog **Get Form Fields** operation once to see the exact field names, then map them in **Fill form fields**.
 

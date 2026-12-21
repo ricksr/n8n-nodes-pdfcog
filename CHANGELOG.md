@@ -1,6 +1,10 @@
 # Changelog
 
-All notable changes to `n8n-nodes-quickpdf` are listed here. Versions follow [semantic versioning](https://semver.org/).
+All notable changes to `n8n-nodes-pdfcog` are listed here. Versions follow [semantic versioning](https://semver.org/).
+
+## 1.0.0
+
+**New package name.** The PDFCog node now ships as `n8n-nodes-pdfcog`, because the PDFCog rename changed the node and credential IDs and the API, which n8n treats as a new node. The code is the same as 0.5.1 (`n8n-nodes-quickpdf`, which stays published and is no longer updated). Install `n8n-nodes-pdfcog` and add the PDFCog node and a PDFCog API credential; workflows from `n8n-nodes-quickpdf` need the node swapped.
 
 ## 0.5.1 (2026-12-16)
 
@@ -8,7 +12,7 @@ All notable changes to `n8n-nodes-quickpdf` are listed here. Versions follow [se
 
 ## 0.5.0 (2026-12-15)
 
-**The node is now PDFCog.** The service behind it moved to its own brand, [PDFCog](https://pdfcog.com), with its own accounts and API keys. The npm package keeps its name, `n8n-nodes-quickpdf`, so n8n's verified status and the install path stay the same.
+**The node is now PDFCog.** The service behind it moved to its own brand, [PDFCog](https://pdfcog.com), with its own accounts and API keys. The npm package kept its old name, `n8n-nodes-quickpdf`.
 
 ### Breaking
 

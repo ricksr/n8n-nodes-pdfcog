@@ -1,7 +1,7 @@
 # PDFCog for n8n
 
-[![npm version](https://img.shields.io/npm/v/n8n-nodes-quickpdf.svg)](https://www.npmjs.com/package/n8n-nodes-quickpdf)
-[![npm downloads](https://img.shields.io/npm/dm/n8n-nodes-quickpdf.svg)](https://www.npmjs.com/package/n8n-nodes-quickpdf)
+[![npm version](https://img.shields.io/npm/v/n8n-nodes-pdfcog.svg)](https://www.npmjs.com/package/n8n-nodes-pdfcog)
+[![npm downloads](https://img.shields.io/npm/dm/n8n-nodes-pdfcog.svg)](https://www.npmjs.com/package/n8n-nodes-pdfcog)
 [![n8n verified community node](https://img.shields.io/badge/n8n-verified%20community%20node-ea4b71.svg)](https://docs.n8n.io/integrations/community-nodes/installation/verified-install/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
@@ -80,7 +80,7 @@ Read a PDF:
 
 **n8n Cloud and self-hosted:** open the nodes panel, search for **PDFCog** and choose Install.
 
-**Self-hosted, by package name:** Settings → Community nodes → Install → `n8n-nodes-quickpdf`.
+**Self-hosted, by package name:** Settings → Community nodes → Install → `n8n-nodes-pdfcog`.
 
 Already installed? Update under Settings → Community nodes to get 0.5.0. **0.5.0 is a clean break:** the node is now PDFCog and talks to `api.pdfcog.com`, so workflows built with 0.4.0 or earlier need the node added again, and a new PDFCog API credential with a `pdfcog_live_` key. The old Quick PDF Tools API keys do not work with it.
 

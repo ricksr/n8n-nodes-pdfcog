@@ -39,7 +39,7 @@
       },
       "id": "pdfcog-unlock",
       "name": "PDFCog",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [520, 300],
       "credentials": {
