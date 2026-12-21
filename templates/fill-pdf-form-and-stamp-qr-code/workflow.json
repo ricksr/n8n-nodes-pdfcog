@@ -2,8 +2,8 @@
   "name": "Fill a PDF form from data and stamp a QR code with PDFCog",
   "nodes": [
     {
-      "id": "n-34",
-      "name": "Sticky Note 34",
+      "id": "n-36",
+      "name": "Sticky Note 36",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -11,14 +11,14 @@
         -200
       ],
       "parameters": {
-        "content": "### How it works\nFills a fillable PDF form from your data and stamps a QR code that links to the record. It is for HR, school and permit workflows that still hand out PDF forms.\n\n1. **Run with sample applicant** starts the flow; replace with a Form, Webhook or Sheets trigger.\n2. **Set applicant data** holds the values.\n3. **Fetch form template** downloads a sample fillable form. Use your own file here.\n4. **Fill form fields** writes the values into the form and flattens it.\n5. **Make QR code** creates a QR image for the applicant's record address.\n6. **Stamp QR code on page** places it at the bottom right.\n\n### Setup\n- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- For your own form, run the PDFCog **Get Form Fields** operation once to see the exact field names, then map them in **Fill form fields**.\n\n### Limits\nThe result is a binary PDF on the last item. Add an email, Drive or Respond to Webhook node to deliver it.",
+        "content": "### How it works\nFills a fillable PDF form from your data and stamps a QR code that links to the record. It is for HR, school and permit workflows that still hand out PDF forms.\n\n1. **Run with sample applicant** starts the flow; replace with a Form, Webhook or Sheets trigger.\n2. **Set applicant data** holds the values.\n3. **Fetch form template** downloads a sample fillable form. Use your own file here.\n4. **Fill form fields** writes the values into the form and flattens it.\n5. **Make QR code** creates a QR image for the applicant's record address.\n6. **Stamp QR code on page** places it at the bottom right.\n\n### Setup\n- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 0.6.0): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- For your own form, run the PDFCog **Get Form Fields** operation once to see the exact field names, then map them in **Fill form fields**.\n\n### Limits\nThe result is a binary PDF on the last item. Add an email, Drive or Respond to Webhook node to deliver it.",
         "width": 520,
         "height": 640
       }
     },
     {
-      "id": "n-41",
-      "name": "Sticky Note 41",
+      "id": "n-43",
+      "name": "Sticky Note 43",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -33,8 +33,8 @@
       }
     },
     {
-      "id": "n-42",
-      "name": "Sticky Note 42",
+      "id": "n-44",
+      "name": "Sticky Note 44",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -49,8 +49,8 @@
       }
     },
     {
-      "id": "n-43",
-      "name": "Sticky Note 43",
+      "id": "n-45",
+      "name": "Sticky Note 45",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -65,7 +65,7 @@
       }
     },
     {
-      "id": "t-35",
+      "id": "t-37",
       "name": "Run with sample applicant",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -76,7 +76,7 @@
       "parameters": {}
     },
     {
-      "id": "s-36",
+      "id": "s-38",
       "name": "Set applicant data",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
@@ -123,7 +123,7 @@
       }
     },
     {
-      "id": "h-37",
+      "id": "h-39",
       "name": "Fetch form template",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -144,9 +144,9 @@
       }
     },
     {
-      "id": "p-38",
+      "id": "p-40",
       "name": "Fill form fields",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         720,
@@ -163,9 +163,9 @@
       }
     },
     {
-      "id": "p-39",
+      "id": "p-41",
       "name": "Make QR code",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         960,
@@ -186,9 +186,9 @@
       }
     },
     {
-      "id": "p-40",
+      "id": "p-42",
       "name": "Stamp QR code on page",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         1200,

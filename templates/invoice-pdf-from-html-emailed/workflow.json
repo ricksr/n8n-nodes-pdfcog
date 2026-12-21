@@ -11,14 +11,14 @@
         -200
       ],
       "parameters": {
-        "content": "### How it works\nTurns invoice data into a branded PDF and emails it. It is for freelancers and small teams who still build invoices by hand.\n\n1. **Run with sample invoice** starts the flow. Swap it for a Schedule, Webhook, Form or Google Sheets trigger.\n2. **Set invoice details** holds every value you change.\n3. **Create invoice PDF** renders an HTML template to an A4 PDF with PDFCog, with page numbers in the footer.\n4. **Email invoice** sends the PDF as an attachment.\n\n### Setup\n- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1). Install steps: https://docs.n8n.io/integrations/community-nodes/installation/\n- Create a PDFCog API key at https://pdfcog.com (free tier included) and add it as a **PDFCog API** credential.\n- Add a Gmail credential, or replace the last node with Outlook, SMTP or Google Drive.\n- Edit the values in **Set invoice details**, including the recipient email.\n\n### Customization\nEdit the HTML in **Create invoice PDF** to change the layout, logo or currency. One item in gives one PDF out, so many rows make many invoices.",
+        "content": "### How it works\nTurns invoice data into a branded PDF and emails it. It is for freelancers and small teams who still build invoices by hand.\n\n1. **Run with sample invoice** starts the flow. Swap it for a Schedule, Webhook, Form or Google Sheets trigger.\n2. **Set invoice details** holds the customer, line items and tax rate.\n3. **Calculate totals** works out each line, the subtotal, the tax and the total.\n4. **Create invoice PDF** renders an HTML template to an A4 PDF with PDFCog, with page numbers in the footer.\n5. **Has a recipient email?** stops before sending if no address is filled in.\n6. **Email invoice** sends the PDF as an attachment.\n\n### Setup\n- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 0.6.0). Install steps: https://docs.n8n.io/integrations/community-nodes/installation/\n- Create a PDFCog API key at https://pdfcog.com and add it as a **PDFCog API** credential.\n- Add a Gmail credential, or replace the last node with Outlook, SMTP or Google Drive.\n- Edit the values in **Set invoice details**. Replace REPLACE_WITH_CUSTOMER_EMAIL with the recipient address.\n\n### Customization\nEdit the HTML in **Create invoice PDF** to change the layout, logo or currency. One item in gives one PDF out, so many rows make many invoices.",
         "width": 520,
         "height": 560
       }
     },
     {
-      "id": "n-6",
-      "name": "Sticky Note 6",
+      "id": "n-8",
+      "name": "Sticky Note 8",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -27,23 +27,23 @@
       ],
       "parameters": {
         "content": "## Prepare the data\nEvery value you change lives here. Replace with your own source.",
-        "width": 520,
+        "width": 680,
         "height": 300,
         "color": 7
       }
     },
     {
-      "id": "n-7",
-      "name": "Sticky Note 7",
+      "id": "n-9",
+      "name": "Sticky Note 9",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        440,
+        680,
         60
       ],
       "parameters": {
         "content": "## Build and send\nPDFCog renders the HTML to a PDF, then Gmail attaches and sends it.",
-        "width": 520,
+        "width": 720,
         "height": 300,
         "color": 7
       }
@@ -86,20 +86,26 @@
             {
               "id": "f3",
               "name": "customerEmail",
-              "value": "billing@example.com",
+              "value": "REPLACE_WITH_CUSTOMER_EMAIL",
               "type": "string"
             },
             {
               "id": "f4",
-              "name": "description",
-              "value": "Consulting, March",
+              "name": "currency",
+              "value": "USD",
               "type": "string"
             },
             {
               "id": "f5",
-              "name": "total",
-              "value": "318.50 USD",
-              "type": "string"
+              "name": "taxRate",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "f6",
+              "name": "lineItems",
+              "value": "[{\"description\":\"Consulting, March\",\"quantity\":2,\"unitPrice\":120},{\"description\":\"Support retainer\",\"quantity\":1,\"unitPrice\":75}]",
+              "type": "array"
             }
           ]
         },
@@ -107,18 +113,31 @@
       }
     },
     {
-      "id": "p-4",
-      "name": "Create invoice PDF",
-      "type": "n8n-nodes-quickpdf.pdfCog",
-      "typeVersion": 1,
+      "id": "c-4",
+      "name": "Calculate totals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         480,
         200
       ],
       "parameters": {
+        "jsCode": "// Builds the invoice rows and totals from the line items.\nconst money = (n, currency) => n.toFixed(2) + ' ' + currency;\nconst esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn $input.all().map((item, index) => {\n  const { lineItems, taxRate, currency } = item.json;\n  const subtotal = lineItems.reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);\n  const tax = Math.round(subtotal * taxRate) / 100;\n  const rows = lineItems.map((l) => '<tr><td>' + esc(l.description) + ' x ' + l.quantity + '</td><td class=\"amount\">' + money(l.quantity * l.unitPrice, currency) + '</td></tr>').join('');\n  return { json: { ...item.json, rows, subtotal: money(subtotal, currency), tax: money(tax, currency), total: money(subtotal + tax, currency) }, pairedItem: { item: index } };\n});"
+      }
+    },
+    {
+      "id": "p-5",
+      "name": "Create invoice PDF",
+      "type": "n8n-nodes-pdfcog.pdfCog",
+      "typeVersion": 1,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
         "resource": "document",
         "operation": "convertHtml",
-        "html": "=<!doctype html>\n<html>\n<head>\n<style>\n  body { font-family: Helvetica, Arial, sans-serif; color: #1c1c1c; }\n  h1 { font-size: 22pt; margin: 0 0 4pt; }\n  .muted { color: #666; }\n  table { width: 100%; border-collapse: collapse; margin-top: 18pt; }\n  th, td { text-align: left; padding: 6pt 0; border-bottom: 1px solid #ddd; }\n  .amount { text-align: right; }\n  .total { font-size: 14pt; font-weight: bold; text-align: right; margin-top: 14pt; }\n</style>\n</head>\n<body>\n  <h1>Invoice {{ $json.invoiceNumber }}</h1>\n  <p class=\"muted\">Billed to {{ $json.customerName }}</p>\n  <table>\n    <tr><th>Description</th><th class=\"amount\">Amount</th></tr>\n    <tr><td>{{ $json.description }}</td><td class=\"amount\">{{ $json.total }}</td></tr>\n  </table>\n  <p class=\"total\">Total due: {{ $json.total }}</p>\n</body>\n</html>",
+        "html": "=<!doctype html>\n<html>\n<head>\n<style>\n  body { font-family: Helvetica, Arial, sans-serif; color: #1c1c1c; }\n  h1 { font-size: 22pt; margin: 0 0 4pt; }\n  .muted { color: #666; }\n  table { width: 100%; border-collapse: collapse; margin-top: 18pt; }\n  th, td { text-align: left; padding: 6pt 0; border-bottom: 1px solid #ddd; }\n  .amount { text-align: right; }\n  .total { font-size: 14pt; font-weight: bold; text-align: right; margin-top: 14pt; }\n</style>\n</head>\n<body>\n  <h1>Invoice {{ $json.invoiceNumber }}</h1>\n  <p class=\"muted\">Billed to {{ $json.customerName }}</p>\n  <table>\n    <tr><th>Description</th><th class=\"amount\">Amount</th></tr>\n    {{ $json.rows }}\n  </table>\n  <p class=\"amount\">Subtotal: {{ $json.subtotal }}<br>Tax ({{ $json.taxRate }}%): {{ $json.tax }}</p>\n  <p class=\"total\">Total due: {{ $json.total }}</p>\n</body>\n</html>",
         "paperSize": "a4",
         "orientation": "portrait",
         "margin": "15mm",
@@ -131,12 +150,45 @@
       }
     },
     {
-      "id": "g-5",
+      "id": "i-6",
+      "name": "Has a recipient email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Set invoice details').item.json.customerEmail }}",
+              "rightValue": "@",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "g-7",
       "name": "Email invoice",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        720,
+        1200,
         200
       ],
       "parameters": {
@@ -144,7 +196,7 @@
         "operation": "send",
         "sendTo": "={{ $('Set invoice details').item.json.customerEmail }}",
         "subject": "=Invoice {{ $('Set invoice details').item.json.invoiceNumber }} from Example Studio",
-        "message": "=Hello {{ $('Set invoice details').item.json.customerName }},\n\nPlease find invoice {{ $('Set invoice details').item.json.invoiceNumber }} attached. Total due: {{ $('Set invoice details').item.json.total }}.\n\nThank you.",
+        "message": "=Hello {{ $('Set invoice details').item.json.customerName }},\n\nPlease find invoice {{ $('Set invoice details').item.json.invoiceNumber }} attached. Total due: {{ $('Calculate totals').item.json.total }}.\n\nThank you.",
         "options": {
           "attachmentsUi": {
             "attachmentsBinary": [
@@ -174,6 +226,17 @@
       "main": [
         [
           {
+            "node": "Calculate totals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate totals": {
+      "main": [
+        [
+          {
             "node": "Create invoice PDF",
             "type": "main",
             "index": 0
@@ -182,6 +245,17 @@
       ]
     },
     "Create invoice PDF": {
+      "main": [
+        [
+          {
+            "node": "Has a recipient email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has a recipient email?": {
       "main": [
         [
           {

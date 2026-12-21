@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PDFCOG = "n8n-nodes-quickpdf.pdfCog";
+const PDFCOG = "n8n-nodes-pdfcog.pdfCog";
 
 let counter = 0;
 const uid = (p) => `${p}-${++counter}`;
@@ -58,6 +58,17 @@ function connect(nodes, chain) {
 
 const templates = [];
 
+const totalsCode = `// Builds the invoice rows and totals from the line items.
+const money = (n, currency) => n.toFixed(2) + ' ' + currency;
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+return $input.all().map((item, index) => {
+  const { lineItems, taxRate, currency } = item.json;
+  const subtotal = lineItems.reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
+  const tax = Math.round(subtotal * taxRate) / 100;
+  const rows = lineItems.map((l) => '<tr><td>' + esc(l.description) + ' x ' + l.quantity + '</td><td class="amount">' + money(l.quantity * l.unitPrice, currency) + '</td></tr>').join('');
+  return { json: { ...item.json, rows, subtotal: money(subtotal, currency), tax: money(tax, currency), total: money(subtotal + tax, currency) }, pairedItem: { item: index } };
+});`;
+
 /* 1. Invoice PDF from HTML, emailed ------------------------------------------------------------ */
 {
   const nodes = [
@@ -65,15 +76,17 @@ const templates = [];
 Turns invoice data into a branded PDF and emails it. It is for freelancers and small teams who still build invoices by hand.
 
 1. **Run with sample invoice** starts the flow. Swap it for a Schedule, Webhook, Form or Google Sheets trigger.
-2. **Set invoice details** holds every value you change.
-3. **Create invoice PDF** renders an HTML template to an A4 PDF with PDFCog, with page numbers in the footer.
-4. **Email invoice** sends the PDF as an attachment.
+2. **Set invoice details** holds the customer, line items and tax rate.
+3. **Calculate totals** works out each line, the subtotal, the tax and the total.
+4. **Create invoice PDF** renders an HTML template to an A4 PDF with PDFCog, with page numbers in the footer.
+5. **Has a recipient email?** stops before sending if no address is filled in.
+6. **Email invoice** sends the PDF as an attachment.
 
 ### Setup
-- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1). Install steps: https://docs.n8n.io/integrations/community-nodes/installation/
-- Create a PDFCog API key at https://pdfcog.com (free tier included) and add it as a **PDFCog API** credential.
+- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 0.6.0). Install steps: https://docs.n8n.io/integrations/community-nodes/installation/
+- Create a PDFCog API key at https://pdfcog.com and add it as a **PDFCog API** credential.
 - Add a Gmail credential, or replace the last node with Outlook, SMTP or Google Drive.
-- Edit the values in **Set invoice details**, including the recipient email.
+- Edit the values in **Set invoice details**. Replace REPLACE_WITH_CUSTOMER_EMAIL with the recipient address.
 
 ### Customization
 Edit the HTML in **Create invoice PDF** to change the layout, logo or currency. One item in gives one PDF out, so many rows make many invoices.`),
@@ -81,14 +94,16 @@ Edit the HTML in **Create invoice PDF** to change the layout, logo or currency. 
     setNode("Set invoice details", [240, 200], [
       ["invoiceNumber", "1042"],
       ["customerName", "Northwind Traders"],
-      ["customerEmail", "billing@example.com"],
-      ["description", "Consulting, March"],
-      ["total", "318.50 USD"],
+      ["customerEmail", "REPLACE_WITH_CUSTOMER_EMAIL"],
+      ["currency", "USD"],
+      ["taxRate", 10, "number"],
+      ["lineItems", JSON.stringify([{ description: "Consulting, March", quantity: 2, unitPrice: 120 }, { description: "Support retainer", quantity: 1, unitPrice: 75 }]), "array"],
     ]),
-    pdfcog("Create invoice PDF", [480, 200], {
+    { id: uid("c"), name: "Calculate totals", type: "n8n-nodes-base.code", typeVersion: 2, position: [480, 200], parameters: { jsCode: totalsCode } },
+    pdfcog("Create invoice PDF", [720, 200], {
       operation: "convertHtml",
       html:
-        '=<!doctype html>\n<html>\n<head>\n<style>\n  body { font-family: Helvetica, Arial, sans-serif; color: #1c1c1c; }\n  h1 { font-size: 22pt; margin: 0 0 4pt; }\n  .muted { color: #666; }\n  table { width: 100%; border-collapse: collapse; margin-top: 18pt; }\n  th, td { text-align: left; padding: 6pt 0; border-bottom: 1px solid #ddd; }\n  .amount { text-align: right; }\n  .total { font-size: 14pt; font-weight: bold; text-align: right; margin-top: 14pt; }\n</style>\n</head>\n<body>\n  <h1>Invoice {{ $json.invoiceNumber }}</h1>\n  <p class="muted">Billed to {{ $json.customerName }}</p>\n  <table>\n    <tr><th>Description</th><th class="amount">Amount</th></tr>\n    <tr><td>{{ $json.description }}</td><td class="amount">{{ $json.total }}</td></tr>\n  </table>\n  <p class="total">Total due: {{ $json.total }}</p>\n</body>\n</html>',
+        '=<!doctype html>\n<html>\n<head>\n<style>\n  body { font-family: Helvetica, Arial, sans-serif; color: #1c1c1c; }\n  h1 { font-size: 22pt; margin: 0 0 4pt; }\n  .muted { color: #666; }\n  table { width: 100%; border-collapse: collapse; margin-top: 18pt; }\n  th, td { text-align: left; padding: 6pt 0; border-bottom: 1px solid #ddd; }\n  .amount { text-align: right; }\n  .total { font-size: 14pt; font-weight: bold; text-align: right; margin-top: 14pt; }\n</style>\n</head>\n<body>\n  <h1>Invoice {{ $json.invoiceNumber }}</h1>\n  <p class="muted">Billed to {{ $json.customerName }}</p>\n  <table>\n    <tr><th>Description</th><th class="amount">Amount</th></tr>\n    {{ $json.rows }}\n  </table>\n  <p class="amount">Subtotal: {{ $json.subtotal }}<br>Tax ({{ $json.taxRate }}%): {{ $json.tax }}</p>\n  <p class="total">Total due: {{ $json.total }}</p>\n</body>\n</html>',
       paperSize: "a4",
       orientation: "portrait",
       margin: "15mm",
@@ -99,29 +114,30 @@ Edit the HTML in **Create invoice PDF** to change the layout, logo or currency. 
       outputFileName: "=invoice-{{ $json.invoiceNumber }}",
       outputBinaryPropertyName: "data",
     }),
+    { id: uid("i"), name: "Has a recipient email?", type: "n8n-nodes-base.if", typeVersion: 2.2, position: [960, 200], parameters: { conditions: { options: { caseSensitive: true, leftValue: "", typeValidation: "strict", version: 2 }, combinator: "and", conditions: [{ id: "c1", leftValue: "={{ $('Set invoice details').item.json.customerEmail }}", rightValue: "@", operator: { type: "string", operation: "contains" } }] }, options: {} } },
     {
       id: uid("g"),
       name: "Email invoice",
       type: "n8n-nodes-base.gmail",
       typeVersion: 2.1,
-      position: [720, 200],
+      position: [1200, 200],
       parameters: {
         resource: "message",
         operation: "send",
         sendTo: "={{ $('Set invoice details').item.json.customerEmail }}",
         subject: "=Invoice {{ $('Set invoice details').item.json.invoiceNumber }} from Example Studio",
-        message: "=Hello {{ $('Set invoice details').item.json.customerName }},\n\nPlease find invoice {{ $('Set invoice details').item.json.invoiceNumber }} attached. Total due: {{ $('Set invoice details').item.json.total }}.\n\nThank you.",
+        message: "=Hello {{ $('Set invoice details').item.json.customerName }},\n\nPlease find invoice {{ $('Set invoice details').item.json.invoiceNumber }} attached. Total due: {{ $('Calculate totals').item.json.total }}.\n\nThank you.",
         options: { attachmentsUi: { attachmentsBinary: [{ property: "data" }] } },
       },
     },
-    section("## Prepare the data\nEvery value you change lives here. Replace with your own source.", -20, 60, 520, 300),
-    section("## Build and send\nPDFCog renders the HTML to a PDF, then Gmail attaches and sends it.", 440, 60, 520, 300),
+    section("## Prepare the data\nEvery value you change lives here. Replace with your own source.", -20, 60, 680, 300),
+    section("## Build and send\nPDFCog renders the HTML to a PDF, then Gmail attaches and sends it.", 680, 60, 720, 300),
   ];
   templates.push({
     slug: "invoice-pdf-from-html-emailed",
     name: "Create invoice PDFs from HTML and email them with PDFCog",
     nodes,
-    chain: ["Run with sample invoice", "Set invoice details", "Create invoice PDF", "Email invoice"],
+    chain: ["Run with sample invoice", "Set invoice details", "Calculate totals", "Create invoice PDF", "Has a recipient email?", "Email invoice"],
   });
 }
 
@@ -150,7 +166,7 @@ Reads invoice PDFs and adds one row per invoice to a Google Sheet. It is for any
 5. **Add row to sheet** appends the row.
 
 ### Setup
-- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/
+- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 0.6.0): https://docs.n8n.io/integrations/community-nodes/installation/
 - Add a **PDFCog API** credential (key from https://pdfcog.com).
 - Create a Google Sheet with the headers fileName, supplier, invoiceNumber, invoiceDate, total, status, pages, then pick it in the last node with a Google Sheets credential.
 
@@ -209,7 +225,7 @@ A small PDF finishing service. Send a PDF to the webhook and get it back stamped
 5. **Return finished PDF** answers the request with the file.
 
 ### Setup
-- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/
+- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 0.6.0): https://docs.n8n.io/integrations/community-nodes/installation/
 - Add a **PDFCog API** credential (key from https://pdfcog.com).
 - Set your own password in **Password-protect**. Activate the workflow, then:
   \`curl -X POST -F file=@contract.pdf <production-webhook-url> -o stamped.pdf\`
@@ -245,7 +261,7 @@ Watches a Google Drive folder. Every new scanned PDF is made searchable with OCR
 5. **Save to finished folder** uploads the result.
 
 ### Setup
-- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/
+- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 0.6.0): https://docs.n8n.io/integrations/community-nodes/installation/
 - Add a **PDFCog API** credential (key from https://pdfcog.com).
 - Add a Google Drive credential, pick the folder to watch in the first node and the output folder in the last.
 
@@ -282,7 +298,7 @@ Fills a fillable PDF form from your data and stamps a QR code that links to the 
 6. **Stamp QR code on page** places it at the bottom right.
 
 ### Setup
-- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/
+- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 0.6.0): https://docs.n8n.io/integrations/community-nodes/installation/
 - Add a **PDFCog API** credential (key from https://pdfcog.com).
 - For your own form, run the PDFCog **Get Form Fields** operation once to see the exact field names, then map them in **Fill form fields**.
 

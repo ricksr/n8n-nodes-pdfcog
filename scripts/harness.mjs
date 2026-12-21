@@ -112,7 +112,7 @@ export function createRunner({ apiBase, apiKey }) {
   ) {
     const context = {
       getInputData: () => items,
-      getNode: () => ({ name: nodeName, type: "n8n-nodes-quickpdf.pdfCog", typeVersion: 1, parameters }),
+      getNode: () => ({ name: nodeName, type: "n8n-nodes-pdfcog.pdfCog", typeVersion: 1, parameters }),
       getExecutionId: () => executionId,
       getWorkflow: () => ({ id: workflowId, name: "Test workflow", active: false }),
       getCredentials: async () => ({ apiKey: key, apiBase }),

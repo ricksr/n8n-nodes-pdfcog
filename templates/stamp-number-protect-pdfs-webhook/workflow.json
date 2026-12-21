@@ -2,8 +2,8 @@
   "name": "Stamp, number and password-protect PDFs through a webhook with PDFCog",
   "nodes": [
     {
-      "id": "n-17",
-      "name": "Sticky Note 17",
+      "id": "n-19",
+      "name": "Sticky Note 19",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -11,14 +11,14 @@
         -200
       ],
       "parameters": {
-        "content": "### How it works\nA small PDF finishing service. Send a PDF to the webhook and get it back stamped, numbered and password protected. It is for teams that circulate contracts, drafts or reports.\n\n1. **Receive PDF** accepts a multipart POST with the file in the field named **file**.\n2. **Add CONFIDENTIAL stamp** lays a diagonal text watermark over every page.\n3. **Number the pages** adds \"Page n of total\" at the bottom right.\n4. **Password-protect** encrypts the result with the password you set.\n5. **Return finished PDF** answers the request with the file.\n\n### Setup\n- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- Set your own password in **Password-protect**. Activate the workflow, then:\n  `curl -X POST -F file=@contract.pdf <production-webhook-url> -o stamped.pdf`\n\n### Customization\nChange the stamp text, colour or position, or remove steps you do not need. Add header authentication to the webhook before exposing it.",
+        "content": "### How it works\nA small PDF finishing service. Send a PDF to the webhook and get it back stamped, numbered and password protected. It is for teams that circulate contracts, drafts or reports.\n\n1. **Receive PDF** accepts a multipart POST with the file in the field named **file**.\n2. **Add CONFIDENTIAL stamp** lays a diagonal text watermark over every page.\n3. **Number the pages** adds \"Page n of total\" at the bottom right.\n4. **Password-protect** encrypts the result with the password you set.\n5. **Return finished PDF** answers the request with the file.\n\n### Setup\n- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 0.6.0): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- Set your own password in **Password-protect**. Activate the workflow, then:\n  `curl -X POST -F file=@contract.pdf <production-webhook-url> -o stamped.pdf`\n\n### Customization\nChange the stamp text, colour or position, or remove steps you do not need. Add header authentication to the webhook before exposing it.",
         "width": 520,
         "height": 600
       }
     },
     {
-      "id": "n-23",
-      "name": "Sticky Note 23",
+      "id": "n-25",
+      "name": "Sticky Note 25",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -33,8 +33,8 @@
       }
     },
     {
-      "id": "n-24",
-      "name": "Sticky Note 24",
+      "id": "n-26",
+      "name": "Sticky Note 26",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -49,7 +49,7 @@
       }
     },
     {
-      "id": "w-18",
+      "id": "w-20",
       "name": "Receive PDF",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -66,9 +66,9 @@
       }
     },
     {
-      "id": "p-19",
+      "id": "p-21",
       "name": "Add CONFIDENTIAL stamp",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         240,
@@ -89,9 +89,9 @@
       }
     },
     {
-      "id": "p-20",
+      "id": "p-22",
       "name": "Number the pages",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         480,
@@ -110,9 +110,9 @@
       }
     },
     {
-      "id": "p-21",
+      "id": "p-23",
       "name": "Password-protect",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         720,
@@ -127,7 +127,7 @@
       }
     },
     {
-      "id": "r-22",
+      "id": "r-24",
       "name": "Return finished PDF",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
