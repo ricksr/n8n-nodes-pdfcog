@@ -1,13 +1,12 @@
 # PDFCog for n8n
 
-[![npm version](https://img.shields.io/npm/v/n8n-nodes-quickpdf.svg)](https://www.npmjs.com/package/n8n-nodes-quickpdf)
-[![npm downloads](https://img.shields.io/npm/dm/n8n-nodes-quickpdf.svg)](https://www.npmjs.com/package/n8n-nodes-quickpdf)
-[![n8n verified community node](https://img.shields.io/badge/n8n-verified%20community%20node-ea4b71.svg)](https://docs.n8n.io/integrations/community-nodes/installation/verified-install/)
+[![npm version](https://img.shields.io/npm/v/n8n-nodes-pdfcog.svg)](https://www.npmjs.com/package/n8n-nodes-pdfcog)
+[![npm downloads](https://img.shields.io/npm/dm/n8n-nodes-pdfcog.svg)](https://www.npmjs.com/package/n8n-nodes-pdfcog)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
 **Twenty-five PDF operations in one n8n node, plus saved templates: make PDFs from HTML, templates with your data, web pages, Markdown, Office files and images; watermark them, number their pages and fill their forms; make and read barcodes and QR codes; compress and OCR; merge, split, rotate, extract or delete pages, read text, render pages to images, unlock, protect and repair.**
 
-A verified community node that works on n8n Cloud and self-hosted n8n. The PDF work runs on the [PDFCog API](https://pdfcog.com/dashboard/), so there is nothing to install on your n8n host: no headless browser, no LibreOffice, no Tesseract, no `qpdf`, no custom Docker image.
+A community node that works on n8n Cloud and self-hosted n8n. The PDF work runs on the [PDFCog API](https://pdfcog.com/dashboard/), so there is nothing to install on your n8n host: no headless browser, no LibreOffice, no Tesseract, no `qpdf`, no custom Docker image.
 
 - Works in a plain workflow and as a tool for n8n's AI Agent node.
 - Takes binary data from any node (email, Google Drive, S3, HTTP Request, webhook) and returns binary data or JSON.
@@ -78,11 +77,11 @@ Read a PDF:
 
 ## Install
 
-**n8n Cloud and self-hosted:** open the nodes panel, search for **PDFCog** and choose Install.
+**Self-hosted:** Settings → Community nodes → Install → `n8n-nodes-pdfcog`.
 
-**Self-hosted, by package name:** Settings → Community nodes → Install → `n8n-nodes-quickpdf`.
+n8n Cloud installs verified community nodes only, and this package is not verified yet.
 
-Already installed? Update under Settings → Community nodes to get 0.5.0. **0.5.0 is a clean break:** the node is now PDFCog and talks to `api.pdfcog.com`, so workflows built with 0.4.0 or earlier need the node added again, and a new PDFCog API credential with a `pdfcog_live_` key. The old Quick PDF Tools API keys do not work with it.
+**Coming from `n8n-nodes-quickpdf`?** This is a new package, not an update. Workflows do not switch over by themselves: add the PDFCog node again and create a PDFCog API credential with a `pdfcog_live_` key.
 
 ## Set up
 

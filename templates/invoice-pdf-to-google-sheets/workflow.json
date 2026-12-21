@@ -2,8 +2,8 @@
   "name": "Extract invoice data from PDFs into Google Sheets with PDFCog",
   "nodes": [
     {
-      "id": "n-8",
-      "name": "Sticky Note 8",
+      "id": "n-10",
+      "name": "Sticky Note 10",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -11,14 +11,14 @@
         -200
       ],
       "parameters": {
-        "content": "### How it works\nReads invoice PDFs and adds one row per invoice to a Google Sheet. It is for anyone who types supplier invoices into a spreadsheet by hand.\n\n1. **Run with sample invoice** starts the flow. Replace it with a Google Drive, Gmail or Webhook trigger that delivers PDFs.\n2. **Fetch sample invoice** downloads a public example. Replace it with your own file source.\n3. **Read invoice text** extracts the text layer with PDFCog.\n4. **Pick out invoice fields** finds number, date, supplier and total. A row that misses a field is marked **Needs review**.\n5. **Add row to sheet** appends the row.\n\n### Setup\n- Install the community node **n8n-nodes-quickpdf** (PDFCog, tested with 0.5.1): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- Create a Google Sheet with the headers fileName, supplier, invoiceNumber, invoiceDate, total, status, pages, then pick it in the last node with a Google Sheets credential.\n\n### Limits\nWorks on PDFs that contain real text. For scans, run the OCR template first. The patterns suit common English layouts and need editing for others.",
+        "content": "### How it works\nReads invoice PDFs and adds one row per invoice to a Google Sheet. It is for anyone who types supplier invoices into a spreadsheet by hand.\n\n1. **Run with sample invoice** starts the flow. Replace it with a Google Drive, Gmail or Webhook trigger that delivers PDFs.\n2. **Fetch sample invoice** downloads a public example. Replace it with your own file source.\n3. **Read invoice text** extracts the text layer with PDFCog.\n4. **Pick out invoice fields** finds number, date, supplier and total. A row that misses a field is marked **Needs review**.\n5. **Add row to sheet** appends the row.\n\n### Setup\n- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 0.6.0): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- Create a Google Sheet with the headers fileName, supplier, invoiceNumber, invoiceDate, total, status, pages, then pick it in the last node with a Google Sheets credential.\n\n### Limits\nWorks on PDFs that contain real text. For scans, run the OCR template first. The patterns suit common English layouts and need editing for others.",
         "width": 520,
         "height": 620
       }
     },
     {
-      "id": "n-14",
-      "name": "Sticky Note 14",
+      "id": "n-16",
+      "name": "Sticky Note 16",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -33,8 +33,8 @@
       }
     },
     {
-      "id": "n-15",
-      "name": "Sticky Note 15",
+      "id": "n-17",
+      "name": "Sticky Note 17",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -49,8 +49,8 @@
       }
     },
     {
-      "id": "n-16",
-      "name": "Sticky Note 16",
+      "id": "n-18",
+      "name": "Sticky Note 18",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -65,7 +65,7 @@
       }
     },
     {
-      "id": "t-9",
+      "id": "t-11",
       "name": "Run with sample invoice",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -76,7 +76,7 @@
       "parameters": {}
     },
     {
-      "id": "h-10",
+      "id": "h-12",
       "name": "Fetch sample invoice",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -97,9 +97,9 @@
       }
     },
     {
-      "id": "p-11",
+      "id": "p-13",
       "name": "Read invoice text",
-      "type": "n8n-nodes-quickpdf.pdfCog",
+      "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
         480,
@@ -115,7 +115,7 @@
       }
     },
     {
-      "id": "c-12",
+      "id": "c-14",
       "name": "Pick out invoice fields",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -128,7 +128,7 @@
       }
     },
     {
-      "id": "g-13",
+      "id": "g-15",
       "name": "Add row to sheet",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,

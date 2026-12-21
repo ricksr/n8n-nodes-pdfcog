@@ -43,7 +43,7 @@ body:
   - type: input
     id: package-version
     attributes:
-      label: Version of n8n-nodes-quickpdf
+      label: Version of n8n-nodes-pdfcog
       placeholder: "0.2.0"
     validations:
       required: true

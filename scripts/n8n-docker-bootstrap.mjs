@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const composeFile = path.join(root, "docker-compose.n8n.yml");
-const container = "n8n-nodes-quickpdf-n8n-1";
+const container = "n8n-nodes-pdfcog-n8n-1";
 
 function docker(...args) {
   return spawnSync("docker", args, { encoding: "utf8" });
@@ -40,7 +40,7 @@ docker(
   container,
   "sh",
   "-c",
-  "mkdir -p /home/node/.n8n/nodes && cd /home/node/.n8n/nodes && npm install /custom/n8n-nodes-quickpdf --ignore-scripts --omit=dev",
+  "mkdir -p /home/node/.n8n/nodes && cd /home/node/.n8n/nodes && npm install /custom/n8n-nodes-pdfcog --ignore-scripts --omit=dev",
 );
 
 const imp = docker("exec", container, "n8n", "import:workflow", "--input=/tmp/demo-import.json");
