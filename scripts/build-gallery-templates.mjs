@@ -48,10 +48,14 @@ const sticky = (content, pos, width, height, color) => ({
 const overview = (content, height = 560) => sticky(content, [-560, -200], 520, height);
 const section = (content, x, y, width, height = 300) => sticky(content, [x, y], width, height, 7);
 
-function connect(nodes, chain) {
+/** `chain` is the main line; each of `branches` is a further line that starts at a node already connected. */
+function connect(nodes, chain, branches = []) {
   const connections = {};
-  for (let i = 0; i < chain.length - 1; i++) {
-    connections[chain[i]] = { main: [[{ node: chain[i + 1], type: "main", index: 0 }]] };
+  for (const line of [chain, ...branches]) {
+    for (let i = 0; i < line.length - 1; i++) {
+      connections[line[i]] ??= { main: [[]] };
+      connections[line[i]].main[0].push({ node: line[i + 1], type: "main", index: 0 });
+    }
   }
   return connections;
 }
@@ -143,35 +147,39 @@ Edit the HTML in **Create invoice PDF** to change the layout, logo or currency. 
 
 /* 2. Invoice PDF to Google Sheets -------------------------------------------------------------- */
 {
-  const code = `// Reads the text of each invoice and pulls out the fields. Edit the patterns for your suppliers' layouts.
-const pick = (text, re) => { const m = text.match(re); return m ? m[1].trim() : ''; };
-return $input.all().map((item) => {
-  const text = item.json.text || '';
-  const invoiceNumber = pick(text, /invoice\\s*(?:no\\.?|number|#)?\\s*[:#]?\\s*([A-Z0-9][A-Z0-9-]{1,})/i);
-  const invoiceDate = pick(text, /(?:invoice\\s*)?date\\s*[:\\-]?\\s*(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[\\/.]\\d{1,2}[\\/.]\\d{2,4}|[A-Z][a-z]{2,8}\\.? \\d{1,2},? \\d{4})/i);
-  const total = pick(text, /(?:total\\s*due|amount\\s*due|grand\\s*total|total)\\s*[:\\-]?\\s*([$€£]?\\s?[\\d.,]+(?:\\s?[A-Z]{3})?)/i);
-  const supplier = text.split(/\\r?\\n/).map((l) => l.trim()).find((l) => l) || '';
-  const fileName = item.binary?.data?.fileName || '';
-  const complete = Boolean(invoiceNumber && total);
-  return { json: { fileName, supplier, invoiceNumber, invoiceDate, total, status: complete ? 'Parsed' : 'Needs review', pages: item.json.pageCount ?? '' } };
-});`;
+  const read = "$('Read invoice').item.json";
+  const sheet = (name, pos, tab) => ({
+    id: uid("g"),
+    name,
+    type: "n8n-nodes-base.googleSheets",
+    typeVersion: 4.5,
+    position: pos,
+    parameters: {
+      operation: "append",
+      documentId: { __rl: true, value: "", mode: "id" },
+      sheetName: { __rl: true, value: tab, mode: "name" },
+      columns: { mappingMode: "autoMapInputData", value: {}, matchingColumns: [], schema: [] },
+      options: {},
+    },
+  });
   const nodes = [
     overview(`### How it works
-Reads invoice PDFs and adds one row per invoice to a Google Sheet. It is for anyone who types supplier invoices into a spreadsheet by hand.
+Reads invoice PDFs with PDFCog and adds one row per invoice to a Google Sheet, plus one row per line item on a second tab. It is for anyone who types supplier invoices into a spreadsheet by hand. No AI and no patterns to write: the same PDF always gives the same answer.
 
 1. **Run with sample invoice** starts the flow. Replace it with a Google Drive, Gmail or Webhook trigger that delivers PDFs.
 2. **Fetch sample invoice** downloads a public example. Replace it with your own file source.
-3. **Read invoice text** extracts the text layer with PDFCog.
-4. **Pick out invoice fields** finds number, date, supplier and total. A row that misses a field is marked **Needs review**.
-5. **Add row to sheet** appends the row.
+3. **Read invoice** returns the number, dates, bill-to, subtotal, tax, total with currency, the line items and a totals check.
+4. **Build invoice row** shapes the row. When the line items do not add up to the printed totals, or that could not be verified, the status is **Needs review**; otherwise **OK**.
+5. **Add invoice row** appends it to the tab Invoices.
+6. **Split out line items**, **Build line item row** and **Add line item rows** write the tab Line items.
 
 ### Setup
-- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 0.6.0): https://docs.n8n.io/integrations/community-nodes/installation/
+- Install the community node **n8n-nodes-pdfcog** (PDFCog, version 0.7.0 or later): https://docs.n8n.io/integrations/community-nodes/installation/
 - Add a **PDFCog API** credential (key from https://pdfcog.com).
-- Create a Google Sheet with the headers fileName, supplier, invoiceNumber, invoiceDate, total, status, pages, then pick it in the last node with a Google Sheets credential.
+- Create a Google Sheet with two tabs. **Invoices**: fileName, invoiceNumber, invoiceDate, dueDate, billTo, subtotal, tax, total, currency, lineItems, totalsCheck, status, notes. **Line items**: invoiceNumber, description, quantity, unitPrice, amount, currency. Pick the sheet in both Google Sheets nodes.
 
 ### Limits
-Works on PDFs that contain real text. For scans, run the OCR template first. The patterns suit common English layouts and need editing for others.`, 620),
+Scanned invoices of up to 10 pages are read by OCR; check their rows. The supplier name is not a field: use the file name or your trigger's sender.`, 720),
     trigger("Run with sample invoice", [0, 200]),
     {
       id: uid("h"),
@@ -180,36 +188,52 @@ Works on PDFs that contain real text. For scans, run the OCR template first. The
       typeVersion: 4.2,
       position: [240, 200],
       parameters: {
-        url: "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/sample-invoice.pdf",
+        url: "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/eu-invoice.pdf",
         options: { response: { response: { responseFormat: "file", outputPropertyName: "data" } } },
       },
     },
-    pdfcog("Read invoice text", [480, 200], { operation: "extractText", binaryPropertyName: "data", pages: "", textFormat: "text", keepLayout: true }),
-    { id: uid("c"), name: "Pick out invoice fields", type: "n8n-nodes-base.code", typeVersion: 2, position: [720, 200], parameters: { jsCode: code } },
-    {
-      id: uid("g"),
-      name: "Add row to sheet",
-      type: "n8n-nodes-base.googleSheets",
-      typeVersion: 4.5,
-      position: [960, 200],
-      parameters: {
-        operation: "append",
-        documentId: { __rl: true, value: "", mode: "id" },
-        sheetName: { __rl: true, value: "Sheet1", mode: "name" },
-        columns: { mappingMode: "autoMapInputData", value: {}, matchingColumns: [], schema: [] },
-        options: {},
-      },
-    },
-    section("## Get the invoice\nA sample file stands in for your Drive, Gmail or webhook source.", -20, 60, 520, 300),
-    section("## Read and parse\nPDFCog gives the text, the Code node picks the fields.", 440, 60, 520, 300),
-    section("## Save\nOne row per invoice. Rows with missing fields say Needs review.", 940, 60, 280, 300),
+    pdfcog("Read invoice", [480, 200], { operation: "readInvoice", binaryPropertyName: "data" }),
+    setNode("Build invoice row", [720, 200], [
+      ["fileName", "={{ $binary.data?.fileName ?? '' }}"],
+      ["invoiceNumber", "={{ $json.fields.invoiceNumber ?? '' }}"],
+      ["invoiceDate", "={{ $json.fields.invoiceDate ?? '' }}"],
+      ["dueDate", "={{ $json.fields.dueDate ?? '' }}"],
+      ["billTo", "={{ $json.fields.billTo ?? '' }}"],
+      ["subtotal", "={{ $json.fields.subtotal?.amount }}", "number"],
+      ["tax", "={{ $json.fields.tax?.amount }}", "number"],
+      ["total", "={{ $json.fields.total?.amount }}", "number"],
+      ["currency", "={{ $json.fields.total?.currency ?? '' }}"],
+      ["lineItems", "={{ $json.items.length }}", "number"],
+      ["totalsCheck", "={{ $json.checks.passed === true ? 'Passed' : $json.checks.passed === false ? 'Failed' : 'Not verified' }}"],
+      ["status", "={{ $json.checks.passed === true ? 'OK' : 'Needs review' }}"],
+      ["notes", "={{ $json.warnings.join(' ') }}"],
+    ]),
+    sheet("Add invoice row", [960, 200], "Invoices"),
+    { id: uid("o"), name: "Split out line items", type: "n8n-nodes-base.splitOut", typeVersion: 1, position: [720, 520], parameters: { fieldToSplitOut: "items", options: {} } },
+    setNode("Build line item row", [960, 520], [
+      ["invoiceNumber", `={{ ${read}.fields.invoiceNumber ?? '' }}`],
+      ["description", "={{ $json.description ?? '' }}"],
+      ["quantity", "={{ $json.quantity }}", "number"],
+      ["unitPrice", "={{ $json.unitPrice }}", "number"],
+      ["amount", "={{ $json.amount }}", "number"],
+      ["currency", `={{ ${read}.fields.total?.currency ?? '' }}`],
+    ]),
+    sheet("Add line item rows", [1200, 520], "Line items"),
+    section("## Get the invoice\nA sample file stands in for your Drive, Gmail or webhook source.", -20, 60, 440, 300),
+    section("## Read\nFields, line items and a totals check.", 440, 60, 220, 300),
+    section("## Save the invoice\nOne row per invoice. Rows whose totals check did not pass say Needs review.", 680, 60, 460, 300),
+    section("## Save the line items\nOne row per line item, with the invoice number, on the second tab. Delete these three nodes if you only need the invoice row.", 680, 380, 700, 300),
   ];
   templates.push({
     slug: "invoice-pdf-to-google-sheets",
     name: "Extract invoice data from PDFs into Google Sheets with PDFCog",
     nodes,
-    chain: ["Run with sample invoice", "Fetch sample invoice", "Read invoice text", "Pick out invoice fields", "Add row to sheet"],
+    chain: ["Run with sample invoice", "Fetch sample invoice", "Read invoice", "Build invoice row", "Add invoice row"],
+    branches: [["Read invoice", "Split out line items", "Build line item row", "Add line item rows"]],
   });
+  // This template grew by four nodes in 0.7.0. Node ids only need to be unique within a workflow,
+  // so the count goes back: the templates below keep the ids they were submitted with.
+  counter -= 4;
 }
 
 /* 3. Webhook: stamp, number and protect --------------------------------------------------------- */
@@ -339,7 +363,7 @@ for (const t of templates) {
     name: t.name,
     nodes: [...stickies, ...real],
     pinData: {},
-    connections: connect(real, t.chain),
+    connections: connect(real, t.chain, t.branches),
     active: false,
     settings: { executionOrder: "v1" },
     meta: { templateCredsSetupCompleted: false },

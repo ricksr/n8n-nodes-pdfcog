@@ -4,7 +4,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/n8n-nodes-pdfcog.svg)](https://www.npmjs.com/package/n8n-nodes-pdfcog)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-**Twenty-five PDF operations in one n8n node, plus saved templates: make PDFs from HTML, templates with your data, web pages, Markdown, Office files and images; watermark them, number their pages and fill their forms; make and read barcodes and QR codes; compress and OCR; merge, split, rotate, extract or delete pages, read text, render pages to images, unlock, protect and repair.**
+**Twenty-six PDF operations in one n8n node, plus saved templates: make PDFs from HTML, templates with your data, web pages, Markdown, Office files and images; read invoices into fields, line items and a totals check; watermark them, number their pages and fill their forms; make and read barcodes and QR codes; compress and OCR; merge, split, rotate, extract or delete pages, read text, render pages to images, unlock, protect and repair.**
 
 A community node that works on n8n Cloud and self-hosted n8n. The PDF work runs on the [PDFCog API](https://pdfcog.com/dashboard/), so there is nothing to install on your n8n host: no headless browser, no LibreOffice, no Tesseract, no `qpdf`, no custom Docker image.
 
@@ -13,6 +13,7 @@ A community node that works on n8n Cloud and self-hosted n8n. The PDF work runs 
 - Makes PDFs from text too: HTML, an HTML template filled with your data (Handlebars), Markdown or a web address, with paper size, margins, header and footer.
 - Returns the file, or a temporary download link, or calls your webhook with a signed event when a long job finishes.
 - Makes barcodes and QR codes from text, with no input file at all.
+- Reads invoices without AI and without patterns to write: number, dates, amounts with currency, line items, and a check that the line items add up to the printed totals.
 - Safe to retry: every request carries an idempotency key, so Retry On Fail never runs or charges the same request twice.
 - Uploaded files are processed in a temporary directory and deleted after the response.
 
@@ -69,6 +70,7 @@ Read a PDF:
 
 | Operation | What it does | Typical use |
 |-----------|--------------|-------------|
+| **Read Invoice** | Reads an invoice into fields (number, dates, PO number, bill-to, subtotal, tax, shipping, discount, total with currency), line items (description, quantity, unit price, amount) and a totals check. No AI: the same file gives the same answer. Scans of up to 10 pages are read by OCR | Supplier invoices into a spreadsheet, an ERP or an approval flow, with the rows that do not add up set aside |
 | **Extract Text** | Reads the text as one string, or as JSON per page | Feed an AI step, search for an invoice number, route by content |
 | **Render to Image** | Turns pages into PNG or JPG | Thumbnails, previews, or image input for a vision model |
 | **Get Info** | Reads page count, page sizes, encryption status and document properties | Branch on "is it encrypted?" or "more than 10 pages?" |
@@ -93,7 +95,7 @@ n8n Cloud installs verified community nodes only, and this package is not verifi
 
 | Parameter | Used by | Meaning |
 |-----------|---------|---------|
-| Resource, Operation | all | Document (the twenty-five operations above) or Template (save, list, get, update, delete) |
+| Resource, Operation | all | Document (the twenty-six operations above) or Template (save, list, get, update, delete) |
 | Binary Property | operations that take a file | Field that holds the input file (default `data`). For Merge and Convert Image to PDF with several fields: a list such as `data,data2`, or a pattern such as `attachment_*` for every PDF (or image) attachment |
 | Take PDFs From | Merge | **All Incoming Items** merges one PDF per item into a single output item. **Several Fields on Each Item** merges the binary fields you list, per item |
 | Take Images From | Convert Image to PDF | **Fields on Each Item** (default) makes one PDF per item from the fields you list. **All Incoming Items** puts one image per item into a single PDF |
@@ -125,6 +127,7 @@ n8n Cloud installs verified community nodes only, and this package is not verifi
 | Text, Type, File Format | Make Barcode | The content; one of 15 symbologies (QR Code by default); PNG, SVG or PDF. Additional Options: scale, quiet zone, bar height and text line (1D codes), error correction (QR), colours, transparent background, file name |
 | Split Into Items | Get Form Fields, Read Barcodes | Off (default): one item with the whole list. On: one item per field or per barcode |
 | Additional Options | Read Barcodes | The barcode types to report, and for PDFs the pages (up to 20) and the resolution (100 to 300 dpi) |
+| Additional Options | Read Invoice | Pages: the pages to read, for a file that holds more than the invoice. Empty reads the first 100 pages |
 | Send Idempotency Key, Custom Idempotency Key | all, under Additional Options | See [Retries and idempotency](#retries-and-idempotency) |
 | Return Files As | Split, Render to Image | **ZIP File** (default) gives one item with a ZIP. **One Item per File** gives each part or page image as its own item |
 | Output Binary Property | operations that return a file | Field the result is written to (default `data`) |
@@ -152,6 +155,9 @@ Every output item keeps the JSON of the incoming item and adds a `pdfCog` object
 | Get Form Fields | `json.fields` (each with `name`, `type`, `value`, `options`, `required`, `readOnly`, `page`), `json.count` and `json.xfa`. The form is passed through. With Split Into Items: one item per field |
 | Make Barcode | The code as `barcode.png`, `.svg` or `.pdf` (or the File Name you set), next to the item's other files |
 | Read Barcodes | `json.barcodes` (each with `page`, `type`, `text` and `position`), `json.count`, `json.pagesScanned` and `json.unit` (`pt` for a PDF, `px` for an image). The file is passed through. With Split Into Items: one item per barcode |
+| Read Invoice | `json.fields`: `invoiceNumber`, `invoiceDate` and `dueDate` (ISO dates), `poNumber`, `billTo`, and `subtotal`, `tax`, `shipping`, `discount` and `total`, each as `{ amount, currency }`. `json.items`: one entry per line item with `description`, `quantity`, `unitPrice` and `amount` as numbers. `json.checks`: `itemsTotal`, `itemsMatchSubtotal`, `subtotalPlusTaxMatchesTotal`, `rowsMatchQuantityTimesPrice` and `passed`. Also `json.tables` (the line items as printed, column by column), `json.sources` (the page and text each field was read from), `json.warnings`, `json.pages`, `json.pagesRead`, `json.pageCount`, and `json.ocr: true` for a scan. The file is passed through |
+
+Read Invoice never guesses: a value that is not on the invoice is `null`. `checks.passed` has three answers. `true`: every line item was read and they add up to the printed subtotal and total, to the cent. `false`: a check failed, so a number is wrong on the invoice or was misread. `null`: it could not be verified, for example there are no line items or no total. Treat everything but `true` as a row to look at: `{{ $json.checks.passed === true ? 'OK' : 'Needs review' }}`. The currency is in `{{ $json.fields.total.currency }}`. The supplier's name is not one of the fields.
 
 With Split Into Items, a form without fields or a file without barcodes gives no items. Leave it off to branch on `{{ $json.count }}` instead.
 
@@ -159,7 +165,7 @@ To loop over the parts of a Split or the pages of Render to Image, set **Return 
 
 Scanned PDFs have no text layer, so Extract Text returns `textFound: false` for them. Run them through the OCR operation first.
 
-The conversions, Compress, OCR, Add Watermark, Add Page Numbers, Fill Form and Read Barcodes can take from a second to a minute or two for a large file. The node waits for the result, so the next node always gets the finished PDF.
+The conversions, Compress, OCR, Add Watermark, Add Page Numbers, Fill Form, Read Barcodes and Read Invoice can take from a second to a minute or two for a large file. The node waits for the result, so the next node always gets the finished PDF.
 
 Page lists are forgiving: `1-3,7`, `1 - 3, 7` and one number per line all mean the same.
 
@@ -195,6 +201,8 @@ Page lists are forgiving: `1-3,7`, `1 - 3, 7` and one number per line all mean t
 
 **QR code on a document.** PDFCog, Make Barcode with Output Binary Property `qr` → PDFCog, Add Watermark, Image, Image Binary Property `qr`, Position Bottom Right, Opacity 1, Rotation 0.
 
+**Invoice PDF to rows, with a totals check.** Gmail or Google Drive trigger with the PDF → PDFCog, Read Invoice → Edit Fields with `invoiceNumber` `{{ $json.fields.invoiceNumber }}`, `invoiceDate` `{{ $json.fields.invoiceDate }}`, `total` `{{ $json.fields.total?.amount }}`, `currency` `{{ $json.fields.total?.currency }}` and `status` `{{ $json.checks.passed === true ? 'OK' : 'Needs review' }}` → Google Sheets, Append Row. For one row per line item, add Split Out on the field `items` after Read Invoice: each item then has `description`, `quantity`, `unitPrice` and `amount`. The gallery template [`templates/invoice-pdf-to-google-sheets`](./templates/invoice-pdf-to-google-sheets/workflow.json) does both, on a sample invoice.
+
 **Match scans by their barcode.** Email attachment → PDFCog, Read Barcodes, Split Into Items → look up `{{ $json.text }}` in your database.
 
 **Unlock only what is locked.** PDFCog, Get Info → If `{{ $json.info.encrypted }}` → PDFCog, Unlock on the true branch → both branches continue to the same next node.
@@ -226,7 +234,7 @@ The node shows the API's own message and adds a hint where there is something yo
 | 409 | An earlier attempt of the same request (same idempotency key) is still running | The node waits and asks again for about half a minute. If it still fails, run it again later: it then gets that attempt's result |
 | 422 | The idempotency key was already used for a different request | Make a custom key unique per request, clear it, or turn Send Idempotency Key off |
 
-A locked PDF tells you to run Unlock first, and a damaged one to try Repair. A misspelt form field name is answered with the closest real names. Convert URL to PDF only opens public web addresses: addresses inside a private network are refused.
+A locked PDF tells you to run Unlock first, and a damaged one to try Repair. Read Invoice reads up to 10 scanned pages in a file; for more, list the pages or run OCR first. A misspelt form field name is answered with the closest real names. Convert URL to PDF only opens public web addresses: addresses inside a private network are refused.
 
 To keep a workflow running when one file fails, set **On Error** to Continue in the node settings. The failed item keeps its data and its file and gets an `error` field, so an error branch can still work with it.
 

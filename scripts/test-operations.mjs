@@ -11,6 +11,8 @@
  * watermark, page numbers, fill form, read barcodes) need the API's worker. Set PDFCOG_TEST_URL to a public page to also run Convert URL to PDF.
  * Point it at a local or staging API, or use a key on a paid tier: the Included tier allows
  * 5 requests an hour.
+ *
+ * node scripts/test-operations.mjs invoice   runs only the checks whose name contains "invoice".
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -43,8 +45,12 @@ async function pageCountOf(buffer) {
   return item.json.info.pages;
 }
 
+/** Optional first argument: run only the checks whose name contains it. */
+const only = (process.argv[2] || "").toLowerCase();
+
 let failures = 0;
 async function check(name, fn) {
+  if (only && !name.toLowerCase().includes(only)) return;
   try {
     await fn();
     console.log(`  ok   ${name}`);
@@ -847,6 +853,59 @@ await check("Read Barcodes splits into one item per barcode, and finds nothing o
   const [none] = await run({ operation: "readBarcodes" }, input());
   assert.equal(none.json.count, 0);
   assert.deepEqual(await run({ operation: "readBarcodes", splitIntoItems: true }, input()), []);
+});
+
+/** An invoice PDF from fixtures/ as an item, and the answer the API gave for it when it was recorded. */
+const invoiceInput = (name) => [{ json: { id: 7 }, binary: { data: binaryOf(fs.readFileSync(path.join(root, "fixtures", `${name}.pdf`)), `${name}.pdf`) } }];
+const invoiceAnswer = (name) => JSON.parse(fs.readFileSync(path.join(root, "fixtures", `${name}.response.json`), "utf8"));
+
+await check("Read Invoice gives the fields, line items and totals check of the sample invoices, as recorded in fixtures/", async () => {
+  for (const name of ["eu-invoice", "india-gst-invoice", "sample-invoice"]) {
+    const [item] = await run({ operation: "readInvoice" }, invoiceInput(name));
+    const { pdfCog, id, ...read } = item.json;
+    assert.deepEqual(read, invoiceAnswer(name), name);
+    assert.equal(id, 7);
+    assert.equal(pdfCog.operation, "readInvoice");
+    assert.equal(item.json.checks.passed, true, name);
+    assert.equal(item.binary.data.fileName, `${name}.pdf`);
+  }
+});
+
+await check("Read Invoice says passed false when the line items do not add up, and null when it cannot verify", async () => {
+  const [wrong] = await run({ operation: "readInvoice" }, invoiceInput("eu-invoice-mismatch"));
+  assert.equal(wrong.json.checks.passed, false);
+  assert.equal(wrong.json.checks.itemsMatchSubtotal, false);
+  assert.equal(wrong.json.fields.total.amount, 9353.4);
+  // A page with text that is no invoice: nothing is found, nothing can be checked.
+  const [none] = await run({ operation: "readInvoice" }, input());
+  assert.strictEqual(none.json.checks.passed, null);
+  assert.strictEqual(none.json.fields.invoiceNumber, null);
+  assert.deepEqual(none.json.items, []);
+});
+
+await check("Read Invoice reads a scan by OCR, and only the pages listed", async () => {
+  const [scan] = await run({ operation: "readInvoice" }, invoiceInput("scanned"));
+  assert.equal(scan.json.ocr, true);
+  assert.strictEqual(scan.json.checks.passed, null);
+  const [twoInvoices] = await run({ operation: "merge" }, [...invoiceInput("india-gst-invoice"), ...invoiceInput("eu-invoice")]);
+  const [second] = await run({ operation: "readInvoice", readInvoiceOptions: { pages: "2" } }, [{ json: {}, binary: { data: twoInvoices.binary.data } }]);
+  assert.deepEqual(second.json.pages, [2]);
+  assert.equal(second.json.pageCount, 2);
+  assert.equal(second.json.fields.invoiceNumber, "NL-2026-0412");
+  assert.equal(second.json.checks.passed, true);
+});
+
+await check("Read Invoice on a locked PDF and with a bad page list says what to do", async () => {
+  const locked = [{ json: {}, binary: { data: binaryOf(fs.readFileSync(path.join(root, "fixtures/locked.pdf")), "locked.pdf") } }];
+  await assert.rejects(run({ operation: "readInvoice" }, locked), (error) => {
+    assert.equal(error.httpCode, "400");
+    assert.match(error.description, /Unlock/);
+    return true;
+  });
+  await assert.rejects(run({ operation: "readInvoice", readInvoiceOptions: { pages: "9" } }, invoiceInput("eu-invoice")), (error) => {
+    assert.equal(error.httpCode, "400");
+    return true;
+  });
 });
 
 await check("Idempotency: Retry On Fail after a lost answer gets the first attempt's result, not a second job", async () => {

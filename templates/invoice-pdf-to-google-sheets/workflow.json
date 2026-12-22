@@ -11,14 +11,14 @@
         -200
       ],
       "parameters": {
-        "content": "### How it works\nReads invoice PDFs and adds one row per invoice to a Google Sheet. It is for anyone who types supplier invoices into a spreadsheet by hand.\n\n1. **Run with sample invoice** starts the flow. Replace it with a Google Drive, Gmail or Webhook trigger that delivers PDFs.\n2. **Fetch sample invoice** downloads a public example. Replace it with your own file source.\n3. **Read invoice text** extracts the text layer with PDFCog.\n4. **Pick out invoice fields** finds number, date, supplier and total. A row that misses a field is marked **Needs review**.\n5. **Add row to sheet** appends the row.\n\n### Setup\n- Install the community node **n8n-nodes-pdfcog** (PDFCog, tested with 0.6.0): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- Create a Google Sheet with the headers fileName, supplier, invoiceNumber, invoiceDate, total, status, pages, then pick it in the last node with a Google Sheets credential.\n\n### Limits\nWorks on PDFs that contain real text. For scans, run the OCR template first. The patterns suit common English layouts and need editing for others.",
+        "content": "### How it works\nReads invoice PDFs with PDFCog and adds one row per invoice to a Google Sheet, plus one row per line item on a second tab. It is for anyone who types supplier invoices into a spreadsheet by hand. No AI and no patterns to write: the same PDF always gives the same answer.\n\n1. **Run with sample invoice** starts the flow. Replace it with a Google Drive, Gmail or Webhook trigger that delivers PDFs.\n2. **Fetch sample invoice** downloads a public example. Replace it with your own file source.\n3. **Read invoice** returns the number, dates, bill-to, subtotal, tax, total with currency, the line items and a totals check.\n4. **Build invoice row** shapes the row. When the line items do not add up to the printed totals, or that could not be verified, the status is **Needs review**; otherwise **OK**.\n5. **Add invoice row** appends it to the tab Invoices.\n6. **Split out line items**, **Build line item row** and **Add line item rows** write the tab Line items.\n\n### Setup\n- Install the community node **n8n-nodes-pdfcog** (PDFCog, version 0.7.0 or later): https://docs.n8n.io/integrations/community-nodes/installation/\n- Add a **PDFCog API** credential (key from https://pdfcog.com).\n- Create a Google Sheet with two tabs. **Invoices**: fileName, invoiceNumber, invoiceDate, dueDate, billTo, subtotal, tax, total, currency, lineItems, totalsCheck, status, notes. **Line items**: invoiceNumber, description, quantity, unitPrice, amount, currency. Pick the sheet in both Google Sheets nodes.\n\n### Limits\nScanned invoices of up to 10 pages are read by OCR; check their rows. The supplier name is not a field: use the file name or your trigger's sender.",
         "width": 520,
-        "height": 620
+        "height": 720
       }
     },
     {
-      "id": "n-16",
-      "name": "Sticky Note 16",
+      "id": "n-19",
+      "name": "Sticky Note 19",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -27,14 +27,14 @@
       ],
       "parameters": {
         "content": "## Get the invoice\nA sample file stands in for your Drive, Gmail or webhook source.",
-        "width": 520,
+        "width": 440,
         "height": 300,
         "color": 7
       }
     },
     {
-      "id": "n-17",
-      "name": "Sticky Note 17",
+      "id": "n-20",
+      "name": "Sticky Note 20",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
@@ -42,24 +42,40 @@
         60
       ],
       "parameters": {
-        "content": "## Read and parse\nPDFCog gives the text, the Code node picks the fields.",
-        "width": 520,
+        "content": "## Read\nFields, line items and a totals check.",
+        "width": 220,
         "height": 300,
         "color": 7
       }
     },
     {
-      "id": "n-18",
-      "name": "Sticky Note 18",
+      "id": "n-21",
+      "name": "Sticky Note 21",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        940,
+        680,
         60
       ],
       "parameters": {
-        "content": "## Save\nOne row per invoice. Rows with missing fields say Needs review.",
-        "width": 280,
+        "content": "## Save the invoice\nOne row per invoice. Rows whose totals check did not pass say Needs review.",
+        "width": 460,
+        "height": 300,
+        "color": 7
+      }
+    },
+    {
+      "id": "n-22",
+      "name": "Sticky Note 22",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        380
+      ],
+      "parameters": {
+        "content": "## Save the line items\nOne row per line item, with the invoice number, on the second tab. Delete these three nodes if you only need the invoice row.",
+        "width": 700,
         "height": 300,
         "color": 7
       }
@@ -85,7 +101,7 @@
         200
       ],
       "parameters": {
-        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/sample-invoice.pdf",
+        "url": "https://raw.githubusercontent.com/ricksr/n8n-nodes-pdfcog/main/fixtures/eu-invoice.pdf",
         "options": {
           "response": {
             "response": {
@@ -98,7 +114,7 @@
     },
     {
       "id": "p-13",
-      "name": "Read invoice text",
+      "name": "Read invoice",
       "type": "n8n-nodes-pdfcog.pdfCog",
       "typeVersion": 1,
       "position": [
@@ -107,29 +123,108 @@
       ],
       "parameters": {
         "resource": "document",
-        "operation": "extractText",
-        "binaryPropertyName": "data",
-        "pages": "",
-        "textFormat": "text",
-        "keepLayout": true
+        "operation": "readInvoice",
+        "binaryPropertyName": "data"
       }
     },
     {
-      "id": "c-14",
-      "name": "Pick out invoice fields",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "id": "s-14",
+      "name": "Build invoice row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
       "position": [
         720,
         200
       ],
       "parameters": {
-        "jsCode": "// Reads the text of each invoice and pulls out the fields. Edit the patterns for your suppliers' layouts.\nconst pick = (text, re) => { const m = text.match(re); return m ? m[1].trim() : ''; };\nreturn $input.all().map((item) => {\n  const text = item.json.text || '';\n  const invoiceNumber = pick(text, /invoice\\s*(?:no\\.?|number|#)?\\s*[:#]?\\s*([A-Z0-9][A-Z0-9-]{1,})/i);\n  const invoiceDate = pick(text, /(?:invoice\\s*)?date\\s*[:\\-]?\\s*(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[\\/.]\\d{1,2}[\\/.]\\d{2,4}|[A-Z][a-z]{2,8}\\.? \\d{1,2},? \\d{4})/i);\n  const total = pick(text, /(?:total\\s*due|amount\\s*due|grand\\s*total|total)\\s*[:\\-]?\\s*([$€£]?\\s?[\\d.,]+(?:\\s?[A-Z]{3})?)/i);\n  const supplier = text.split(/\\r?\\n/).map((l) => l.trim()).find((l) => l) || '';\n  const fileName = item.binary?.data?.fileName || '';\n  const complete = Boolean(invoiceNumber && total);\n  return { json: { fileName, supplier, invoiceNumber, invoiceDate, total, status: complete ? 'Parsed' : 'Needs review', pages: item.json.pageCount ?? '' } };\n});"
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "fileName",
+              "value": "={{ $binary.data?.fileName ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "invoiceNumber",
+              "value": "={{ $json.fields.invoiceNumber ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "invoiceDate",
+              "value": "={{ $json.fields.invoiceDate ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f4",
+              "name": "dueDate",
+              "value": "={{ $json.fields.dueDate ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f5",
+              "name": "billTo",
+              "value": "={{ $json.fields.billTo ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f6",
+              "name": "subtotal",
+              "value": "={{ $json.fields.subtotal?.amount }}",
+              "type": "number"
+            },
+            {
+              "id": "f7",
+              "name": "tax",
+              "value": "={{ $json.fields.tax?.amount }}",
+              "type": "number"
+            },
+            {
+              "id": "f8",
+              "name": "total",
+              "value": "={{ $json.fields.total?.amount }}",
+              "type": "number"
+            },
+            {
+              "id": "f9",
+              "name": "currency",
+              "value": "={{ $json.fields.total?.currency ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f10",
+              "name": "lineItems",
+              "value": "={{ $json.items.length }}",
+              "type": "number"
+            },
+            {
+              "id": "f11",
+              "name": "totalsCheck",
+              "value": "={{ $json.checks.passed === true ? 'Passed' : $json.checks.passed === false ? 'Failed' : 'Not verified' }}",
+              "type": "string"
+            },
+            {
+              "id": "f12",
+              "name": "status",
+              "value": "={{ $json.checks.passed === true ? 'OK' : 'Needs review' }}",
+              "type": "string"
+            },
+            {
+              "id": "f13",
+              "name": "notes",
+              "value": "={{ $json.warnings.join(' ') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
       }
     },
     {
       "id": "g-15",
-      "name": "Add row to sheet",
+      "name": "Add invoice row",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
@@ -145,7 +240,104 @@
         },
         "sheetName": {
           "__rl": true,
-          "value": "Sheet1",
+          "value": "Invoices",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "o-16",
+      "name": "Split out line items",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        720,
+        520
+      ],
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "options": {}
+      }
+    },
+    {
+      "id": "s-17",
+      "name": "Build line item row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        960,
+        520
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "invoiceNumber",
+              "value": "={{ $('Read invoice').item.json.fields.invoiceNumber ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "description",
+              "value": "={{ $json.description ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "quantity",
+              "value": "={{ $json.quantity }}",
+              "type": "number"
+            },
+            {
+              "id": "f4",
+              "name": "unitPrice",
+              "value": "={{ $json.unitPrice }}",
+              "type": "number"
+            },
+            {
+              "id": "f5",
+              "name": "amount",
+              "value": "={{ $json.amount }}",
+              "type": "number"
+            },
+            {
+              "id": "f6",
+              "name": "currency",
+              "value": "={{ $('Read invoice').item.json.fields.total?.currency ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "g-18",
+      "name": "Add line item rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        520
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Line items",
           "mode": "name"
         },
         "columns": {
@@ -175,29 +367,56 @@
       "main": [
         [
           {
-            "node": "Read invoice text",
+            "node": "Read invoice",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Read invoice text": {
+    "Read invoice": {
       "main": [
         [
           {
-            "node": "Pick out invoice fields",
+            "node": "Build invoice row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split out line items",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Pick out invoice fields": {
+    "Build invoice row": {
       "main": [
         [
           {
-            "node": "Add row to sheet",
+            "node": "Add invoice row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split out line items": {
+      "main": [
+        [
+          {
+            "node": "Build line item row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build line item row": {
+      "main": [
+        [
+          {
+            "node": "Add line item rows",
             "type": "main",
             "index": 0
           }
