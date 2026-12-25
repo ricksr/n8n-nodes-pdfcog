@@ -5,19 +5,32 @@
  *
  * The real service answers a conversion with the file when it is quick, or with 202 and a job
  * when it takes longer; the node then asks for the job until it is ready, and reads the result by
- * its content type (a file, or JSON for Read Barcodes). It also asks again when the service says
+ * its content type (a file, or JSON for Read Barcodes and Read Invoice). It also asks again when the service says
  * it is busy, that the account already has a conversion running, or that an earlier attempt with
  * the same Idempotency-Key is still running. The stand-in also reads every form the node sends, so
  * the fields of each operation are checked here, and the Idempotency-Key header of every POST.
+ *
+ * For Read Invoice the stand-in answers with answers the real API gave, kept in fixtures/ next to
+ * the PDFs they were read from: eu-invoice and india-gst-invoice are the samples of pdfcog.com
+ * (the pdfcog repo, site/src/data/invoice-samples), and eu-invoice-mismatch (one line item changed
+ * so the items no longer add up), scanned and sample-invoice were recorded from a local API with
+ * `npm run test:local`. None is written by hand.
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { binaryOf, bytesOf, createRunner, isPdf, makePdf } from "./harness.mjs";
 
 const pdf = makePdf(1, "Done");
 const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082", "hex");
 const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>');
+const fixtures = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../fixtures");
+/** A real parse-document answer for the invoice PDF of the same name in fixtures/. */
+const invoiceAnswer = (name) => JSON.parse(fs.readFileSync(path.join(fixtures, `${name}.response.json`), "utf8"));
+const invoiceItem = (name) => ({ json: { id: 7 }, binary: { data: binaryOf(fs.readFileSync(path.join(fixtures, `${name}.pdf`)), `${name}.pdf`) } });
 const json = (res, status, body, headers = {}) => {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", ...headers });
   res.end(JSON.stringify(body));
@@ -102,6 +115,8 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { "content-type": types[format], "content-disposition": `attachment; filename="barcode.${format}"`, ...replay });
         return res.end(format === "svg" ? svg : format === "pdf" ? pdf : png);
       }
+      // parse-document answers with its JSON when the job finishes within the wait.
+      if (operation === "parse-document" && plan.direct) return json(res, 200, invoiceAnswer(plan.invoice), replay);
       if (plan.directLink) return json(res, 200, LINK, replay);
       if (plan.direct) {
         res.writeHead(200, { "content-type": "application/pdf", "x-original-size": String(pdf.length * 4), ...replay });
@@ -112,14 +127,16 @@ const server = http.createServer((req, res) => {
     if (req.url === job.statusUrl) {
       plan.polls = (plan.polls || 0) + 1;
       if (plan.fail && plan.polls >= 2) {
+        if (plan.failWith) return json(res, 200, { ...job, status: "failed", ...plan.failWith });
         return json(res, 200, { ...job, status: "failed", error: "The page could not be loaded: https://example.invalid/", code: "url_unreachable" });
       }
       const ready = plan.polls >= 2;
       return json(res, 200, { ...job, status: ready ? "ready" : "processing", percent: 50, ...(ready && plan.jobLink ? { result: LINK } : {}) });
     }
     if (req.url === job.resultUrl) {
-      // A job's result is a file, or JSON for read-barcodes.
+      // A job's result is a file, or JSON for read-barcodes and parse-document.
       if (operation === "read-barcodes") return json(res, 200, plan.barcodes || BARCODES);
+      if (operation === "parse-document") return json(res, 200, invoiceAnswer(plan.invoice));
       res.writeHead(200, { "content-type": "application/pdf", "content-disposition": 'attachment; filename="document.pdf"' });
       return res.end(pdf);
     }
@@ -450,6 +467,131 @@ await check("Read Barcodes can split into one item per barcode", async () => {
   assert.deepEqual(out.map((item) => item.pairedItem), [{ item: 0 }, { item: 0 }]);
   plan.barcodes = { barcodes: [], count: 0, pagesScanned: 1, unit: "pt" };
   assert.deepEqual(await run({ operation: "readBarcodes", splitIntoItems: true }, [pdfItem()]), []);
+});
+
+await check("Read Invoice sends the file with the built-in invoice template and nothing else", async () => {
+  plan.invoice = "eu-invoice";
+  await run({ operation: "readInvoice" }, [invoiceItem("eu-invoice")]);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].path, "/api/v1/pdf/parse-document");
+  const { file, ...fields } = posts[0].parts;
+  assert.deepEqual(fields, { templateId: "invoice" });
+  assert.equal(file.fileName, "eu-invoice.pdf");
+  assert.equal(file.type, "application/pdf");
+  assert.ok(file.bytes.equals(fs.readFileSync(path.join(fixtures, "eu-invoice.pdf"))), "the PDF is sent unchanged");
+  assert.match(posts[0].key, /^n8n-[0-9a-f]{64}$/, "an idempotency key is sent, as for every operation");
+});
+
+await check("Read Invoice sends the pages to read, tidied, and leaves the delivery options out", async () => {
+  plan = { invoice: "eu-invoice", direct: true };
+  await run({ operation: "readInvoice", readInvoiceOptions: { pages: "1 - 2; 4", callbackUrl: "https://example.com/h", returnLink: true } }, [invoiceItem("eu-invoice")]);
+  const { file, ...fields } = posts[0].parts;
+  assert.deepEqual(fields, { templateId: "invoice", pages: "1-2,4" });
+  plan = { invoice: "eu-invoice", direct: true };
+  posts.length = 0;
+  await run({ operation: "readInvoice", readInvoiceOptions: { sendIdempotencyKey: false } }, [invoiceItem("eu-invoice")]);
+  assert.equal(posts[0].key, undefined);
+});
+
+for (const name of ["eu-invoice", "india-gst-invoice"]) {
+  await check(`Read Invoice follows the job and puts the answer on the item as the API gave it (${name})`, async () => {
+    plan.invoice = name;
+    const answer = invoiceAnswer(name);
+    const [item, ...more] = await run({ operation: "readInvoice" }, [invoiceItem(name)]);
+    assert.deepEqual(seen, ["POST /api/v1/pdf/parse-document", "GET /api/v1/jobs/job_1", "GET /api/v1/jobs/job_1", "GET /api/v1/jobs/job_1/result"]);
+    assert.equal(more.length, 0, "one item per invoice");
+    const { pdfCog, id, ...read } = item.json;
+    assert.deepEqual(read, answer, "every key of the answer, unchanged");
+    assert.equal(id, 7, "the item keeps its own fields");
+    assert.equal(pdfCog.operation, "readInvoice");
+    assert.deepEqual(item.pairedItem, { item: 0 });
+    assert.equal(item.binary.data.fileName, `${name}.pdf`, "the PDF stays on the item");
+    // What a workflow maps: typed fields, line items with standard names, the totals check.
+    assert.equal(item.json.fields.invoiceNumber, answer.fields.invoiceNumber);
+    assert.match(item.json.fields.invoiceDate, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(typeof item.json.fields.total.amount, "number");
+    assert.match(item.json.fields.total.currency, /^[A-Z]{3}$/);
+    assert.equal(item.json.items.length, 4);
+    for (const line of item.json.items) {
+      assert.deepEqual(Object.keys(line), ["description", "quantity", "unitPrice", "amount"]);
+      assert.equal(Math.round(line.quantity * line.unitPrice * 100), Math.round(line.amount * 100));
+    }
+    assert.equal(item.json.checks.passed, true);
+  });
+}
+
+await check("Read Invoice answered at once needs no polling, and several invoices give one item each", async () => {
+  plan = { invoice: "india-gst-invoice", direct: true };
+  const out = await run({ operation: "readInvoice" }, [invoiceItem("india-gst-invoice"), invoiceItem("india-gst-invoice")]);
+  assert.deepEqual(seen, ["POST /api/v1/pdf/parse-document", "POST /api/v1/pdf/parse-document"]);
+  assert.deepEqual(out.map((item) => item.json.fields.invoiceNumber), ["SOS/26-27/0981", "SOS/26-27/0981"]);
+  assert.deepEqual(out.map((item) => item.json.fields.total), [{ amount: 341256, currency: "INR" }, { amount: 341256, currency: "INR" }]);
+  assert.deepEqual(out.map((item) => item.pairedItem), [{ item: 0 }, { item: 1 }]);
+  assert.notEqual(posts[0].key, posts[1].key, "each item has its own idempotency key");
+});
+
+await check("Read Invoice keeps checks.passed as true, false or null: line items that do not add up are false", async () => {
+  plan = { invoice: "eu-invoice-mismatch", direct: true };
+  const [item] = await run({ operation: "readInvoice" }, [invoiceItem("eu-invoice-mismatch")]);
+  assert.equal(item.json.checks.passed, false);
+  assert.equal(item.json.checks.itemsMatchSubtotal, false);
+  assert.equal(item.json.checks.itemsTotal, 7910);
+  assert.equal(item.json.fields.subtotal.amount, 7860);
+  assert.equal(item.json.fields.invoiceNumber, "NL-2026-0412", "the fields are still read");
+});
+
+await check("Read Invoice on a scan that is no invoice: read by OCR, nothing found is null, and passed is null", async () => {
+  plan = { invoice: "scanned", direct: true };
+  const [item] = await run({ operation: "readInvoice" }, [invoiceItem("scanned")]);
+  assert.equal(item.json.ocr, true);
+  assert.strictEqual(item.json.checks.passed, null);
+  assert.strictEqual(item.json.fields.invoiceNumber, null);
+  assert.strictEqual(item.json.fields.total, null);
+  assert.deepEqual(item.json.items, []);
+  assert.ok(item.json.warnings.some((warning) => /invoiceNumber/.test(warning)));
+});
+
+await check("Read Invoice on an invoice without subtotal: missing amounts are null and the items are checked against the total", async () => {
+  plan = { invoice: "sample-invoice", direct: true };
+  const [item] = await run({ operation: "readInvoice" }, [invoiceItem("sample-invoice")]);
+  assert.strictEqual(item.json.fields.subtotal, null);
+  assert.strictEqual(item.json.fields.dueDate, null);
+  assert.deepEqual(item.json.fields.total, { amount: 318.5, currency: "USD" });
+  assert.strictEqual(item.json.checks.itemsMatchSubtotal, null);
+  assert.equal(item.json.checks.itemsMatchTotal, true);
+  assert.equal(item.json.checks.passed, true);
+});
+
+await check("Read Invoice on more scanned pages than the service reads says what to do, in the node's words", async () => {
+  plan = {
+    fail: true,
+    failWith: {
+      error: "12 of these pages have no text layer (a scan). The built-in templates read up to 10 scanned pages: send pages to choose them, or run ocr first and parse the result.",
+      code: "no_text_layer",
+    },
+  };
+  await assert.rejects(run({ operation: "readInvoice" }, [invoiceItem("scanned")]), (error) => {
+    assert.match(error.message, /no text layer/);
+    assert.match(error.description, /Pages.*Additional Options/);
+    assert.match(error.description, /OCR operation/);
+    assert.doesNotMatch(`${error.message} ${error.description}`, /\/api\//);
+    return true;
+  });
+  plan = {
+    fail: true,
+    failWith: { error: "12 of these pages have no text layer (a scan).", code: "no_text_layer" },
+  };
+  seen.length = 0;
+  const [kept] = await run({ operation: "readInvoice" }, [invoiceItem("scanned")], { continueOnFail: true });
+  assert.match(kept.json.error, /no text layer/);
+  assert.equal(kept.json.id, 7);
+  assert.ok(kept.binary.data, "Continue On Fail keeps the file for an error branch");
+});
+
+await check("Read Invoice without a file on the item stops before any request", async () => {
+  const start = before();
+  await assert.rejects(run({ operation: "readInvoice", binaryPropertyName: "invoice" }, [{ json: {} }]), /No binary data on property "invoice"/);
+  assert.equal(requests(), start);
 });
 
 await check("Read Barcodes on an image leaves out the PDF-only pages and resolution", async () => {

@@ -50,6 +50,7 @@ const EXPECTED_OPERATIONS = [
   "ocr",
   "protect",
   "readBarcodes",
+  "readInvoice",
   "renderImage",
   "repair",
   "rotate",

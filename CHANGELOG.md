@@ -2,6 +2,25 @@
 
 All notable changes to `n8n-nodes-pdfcog` are listed here. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.7.0 (unreleased)
+
+### Added
+
+- **Read Invoice** (Document resource): reads an invoice PDF into `fields` (invoice number, invoice and due date, PO number, bill-to, and subtotal, tax, shipping, discount and total as amount with currency), `items` (one entry per line item: description, quantity, unit price, amount) and `checks`, a to-the-cent check that the line items add up to the printed totals. `checks.passed` is `true`, `false`, or `null` when it could not be verified. No AI: it runs the API's built-in invoice template, so the same file gives the same answer. Scanned invoices of up to 10 pages are read by OCR on the service. Additional Options: Pages, and the idempotency settings every operation has.
+- Search words for the node: invoice, extract invoice, invoice OCR, line items, read invoice, invoice parser, invoice to json.
+- A hint for the `no_text_layer` error (more scanned pages than the service reads).
+- Recipe "Invoice PDF to rows, with a totals check" in the README.
+
+### Changed
+
+- Gallery template **Extract invoice data from PDFs into Google Sheets** now uses Read Invoice instead of Extract Text and hand-written patterns: one row per invoice with number, dates, bill-to, amounts, currency and the totals check (rows that did not pass say Needs review), and one row per line item on a second tab. It needs 0.7.0 or later.
+- No existing operation, parameter, node or credential name changed. Workflows built with 0.6.x run as before.
+
+### Tests
+
+- `npm run test:jobs` checks the request Read Invoice sends and what it puts on the item against answers the real API gave, kept in `fixtures/` with their PDFs. `npm run test:operations` has four Read Invoice checks, and takes a word to run only the checks that contain it.
+- `scripts/local-api.mjs` signs up with an email address, which the API now requires.
+
 ## 0.6.1
 
 - Repository renamed to `ricksr/n8n-nodes-pdfcog`; package.json, README and docs point to the new repository and package. No code changes.

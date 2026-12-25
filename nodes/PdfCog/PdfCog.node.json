@@ -78,7 +78,14 @@
     "data matrix",
     "read barcode",
     "scan qr code",
-    "barcode reader"
+    "barcode reader",
+    "invoice",
+    "extract invoice",
+    "invoice OCR",
+    "line items",
+    "read invoice",
+    "invoice parser",
+    "invoice to json"
   ],
   "resources": {
     "primaryDocumentation": [

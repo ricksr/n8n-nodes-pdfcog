@@ -132,9 +132,13 @@ for (const [i, slug] of slugs.entries()) {
   if (!webhook) {
     r = await runAsync(["execute", `--id=${id}`], 480000);
     const out = (r.stdout || "") + (r.stderr || "");
+    // Kept for a look at what each node gave: the path is printed at the end of the run.
+    fs.writeFileSync(path.join(home, `${slug}.execute.log`), out);
     check(`${slug}: runs end to end`, r.status === 0 && /Execution was successful/i.test(out), r.status === 0 ? "" : "exit " + r.status + " signal " + r.signal + "\n" + out.slice(-3000));
     if (slug.includes("google-sheets")) {
-      check(`${slug}: parsed invoice fields`, /INV-1042/.test(out) && /318\.50 USD/.test(out) && /Parsed/.test(out), out.slice(-300));
+      // The sample is fixtures/eu-invoice.pdf; fixtures/eu-invoice.response.json is what Read Invoice gives for it.
+      check(`${slug}: invoice row has number, total, currency and a passed totals check`, /NL-2026-0412/.test(out) && /9353\.4/.test(out) && /"EUR"/.test(out) && /"Passed"/.test(out) && /"OK"/.test(out), out.slice(-300));
+      check(`${slug}: one row per line item`, ["Brand workshop (full day)", "Design system licence, 12 months", "Support hours", "Icon set, 40 icons"].every((text) => out.includes(text)), out.slice(-300));
     }
   } else {
     // Real webhook: start n8n, activate, post a PDF, read the answer.
@@ -172,5 +176,6 @@ for (const [i, slug] of slugs.entries()) {
 }
 
 server.close();
+console.log(`\nn8n's output of each run: ${home}`);
 console.log(failed ? `\n${failed} check(s) failed` : "\nall template checks passed");
 process.exit(failed ? 1 : 0);

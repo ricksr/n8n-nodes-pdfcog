@@ -23,6 +23,8 @@ const OPERATIONS = {
     ocr: { path: "ocr", result: "pdf", suffix: "-ocr" },
     protect: { path: "protect", result: "pdf", suffix: "-protected" },
     readBarcodes: { path: "read-barcodes", result: "json", suffix: "" },
+    // parse-document with the built-in invoice template: fields, line items and a totals check, as JSON.
+    readInvoice: { path: "parse-document", result: "json", suffix: "" },
     renderImage: { path: "to-image", result: "image", suffix: "-pages" },
     repair: { path: "repair", result: "pdf", suffix: "-repaired" },
     rotate: { path: "rotate", result: "pdf", suffix: "-rotated" },
@@ -74,6 +76,7 @@ const OPTIONS_COLLECTION = {
     fillForm: "fillFormOptions",
     makeBarcode: "barcodeOptions",
     readBarcodes: "readBarcodeOptions",
+    readInvoice: "readInvoiceOptions",
     watermark: "watermarkOptions",
 };
 const GENERIC_OPTIONS_OPERATIONS = Object.keys(OPERATIONS).filter((operation) => !OPTIONS_COLLECTION[operation]);
@@ -226,6 +229,7 @@ const OPERATION_LABELS = {
     "form-fields": "Get Form Fields",
     "fill-form": "Fill Form",
     "read-barcodes": "Read Barcodes",
+    "parse-document": "Read Invoice",
     barcode: "Make Barcode",
     unlock: "Unlock",
     repair: "Repair",
@@ -295,6 +299,9 @@ function describeFailure(statusCode, code, operation) {
     }
     if (code === "unsupported_input" && operation === "readBarcodes") {
         return "Read Barcodes takes PDF, PNG and JPEG files.";
+    }
+    if (code === "no_text_layer") {
+        return 'Read Invoice reads scanned pages by OCR, up to 10 of them in one file. List the pages to read in "Pages" under Additional Options, or run the OCR operation on the file first and read its result.';
     }
     if (code === "encrypted_pdf") {
         return "Run the file through the Unlock operation first, with its password.";
@@ -409,7 +416,7 @@ class PdfCog {
             group: ["transform"],
             version: [1],
             subtitle: '={{$parameter["operation"]}}',
-            description: "Convert HTML, web pages, Markdown, Office files and images to PDF, watermark, number pages, fill forms, make and read barcodes, compress, OCR, merge, split, unlock and protect PDFs. Works on n8n Cloud.",
+            description: "Convert HTML, web pages, Markdown, Office files and images to PDF, read invoices into fields and line items, watermark, number pages, fill forms, make and read barcodes, compress, OCR, merge, split, unlock and protect PDFs. Works on n8n Cloud.",
             defaults: { name: "PDFCog" },
             usableAsTool: true,
             inputs: ["main" /* NodeConnectionType.Main */],
@@ -566,6 +573,12 @@ class PdfCog {
                             value: "readBarcodes",
                             description: "Find and decode the barcodes and QR codes in a PDF or an image",
                             action: "Read barcodes from a PDF or image",
+                        },
+                        {
+                            name: "Read Invoice",
+                            value: "readInvoice",
+                            description: "Read an invoice PDF into fields, line items and a check that the totals add up. No AI: the same file gives the same answer.",
+                            action: "Read an invoice",
                         },
                         {
                             name: "Render to Image",
@@ -1064,6 +1077,18 @@ class PdfCog {
                         },
                     },
                     description: "Whether to return one item per barcode found instead of one item with the list. A file without barcodes then gives no items.",
+                },
+                {
+                    displayName: 'The item gets <code>fields</code> (invoiceNumber, invoiceDate, dueDate, poNumber, billTo, and subtotal, tax, shipping, discount and total as amount with currency), <code>items</code> (one line item each: description, quantity, unitPrice, amount) and <code>checks</code>. <code>checks.passed</code> is true when the line items add up to the printed totals to the cent, false when they do not, and null when that could not be verified. A value that was not found is null. Scanned invoices of up to 10 pages are read by OCR.',
+                    name: "readInvoiceNotice",
+                    type: "notice",
+                    default: "",
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["readInvoice"],
+                        },
+                    },
                 },
                 {
                     displayName: "Compression Level",
@@ -1877,6 +1902,31 @@ class PdfCog {
                             typeOptions: { minValue: 100, maxValue: 300 },
                             default: 200,
                             description: "PDF only: dots per inch the pages are read at, from 100 to 300. Higher finds smaller codes.",
+                        },
+                        SEND_IDEMPOTENCY_KEY_OPTION,
+                    ],
+                },
+                {
+                    displayName: "Additional Options",
+                    name: "readInvoiceOptions",
+                    type: "collection",
+                    placeholder: "Add option",
+                    default: {},
+                    displayOptions: {
+                        show: {
+                            resource: ["document"],
+                            operation: ["readInvoice"],
+                        },
+                    },
+                    options: [
+                        CUSTOM_IDEMPOTENCY_KEY_OPTION,
+                        {
+                            displayName: "Pages",
+                            name: "pages",
+                            type: "string",
+                            default: "",
+                            placeholder: "1-3,7",
+                            description: "The pages to read, for a file that holds more than the invoice. Leave empty for the first 100 pages. At most 10 of the pages read can be scans.",
                         },
                         SEND_IDEMPOTENCY_KEY_OPTION,
                     ],
@@ -2846,6 +2896,14 @@ class PdfCog {
                         if (dpi !== undefined)
                             form.append("dpi", dpi);
                     }
+                }
+                if (operation === "readInvoice") {
+                    // The built-in invoice template of parse-document; scans are read by OCR on the service.
+                    const options = this.getNodeParameter("readInvoiceOptions", i, {});
+                    form.append("templateId", "invoice");
+                    const pages = normalizePages(options.pages);
+                    if (pages)
+                        form.append("pages", pages);
                 }
                 if (operation === "compress") {
                     const level = this.getNodeParameter("compressionLevel", i, "balanced");

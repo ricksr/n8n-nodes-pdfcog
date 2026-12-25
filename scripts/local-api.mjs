@@ -85,7 +85,7 @@ export async function startLocalApi({ repo = process.env.PDFCOG_REPO || path.res
     const signup = await fetch(`${apiBase}/api/auth/signup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: user, password: `Local-${Date.now().toString(36)}-8`, turnstileToken: "XXXX.DUMMY.TOKEN.XXXX" }),
+      body: JSON.stringify({ username: user, email: `${user}@example.test`, password: `Local-${Date.now().toString(36)}-8`, turnstileToken: "XXXX.DUMMY.TOKEN.XXXX" }),
     });
     if (signup.status !== 201) throw new Error(`signup HTTP ${signup.status}: ${await signup.text()}`);
     const cookie = signup.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
