@@ -11,6 +11,10 @@ All notable changes to `n8n-nodes-pdfcog` are listed here. Versions follow [sema
 - A hint for the `no_text_layer` error (more scanned pages than the service reads).
 - Recipe "Invoice PDF to rows, with a totals check" in the README.
 
+### Docs
+
+- README section "Use with AI agents": which operations work as an AI Agent tool, and how to give an agent files by link with the MCP Client Tool and the hosted PDFCog MCP server.
+
 ### Changed
 
 - Gallery template **Extract invoice data from PDFs into Google Sheets** now uses Read Invoice instead of Extract Text and hand-written patterns: one row per invoice with number, dates, bill-to, amounts, currency and the totals check (rows that did not pass say Needs review), and one row per line item on a second tab. It needs 0.7.0 or later.
