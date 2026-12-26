@@ -22,6 +22,7 @@ Guide and ready-made workflows: **https://pdfcog.com/integrations/n8n/**
 ## Contents
 
 - [Operations](#operations)
+- [Use with AI agents](#use-with-ai-agents)
 - [Install](#install)
 - [Set up](#set-up)
 - [What each operation returns](#what-each-operation-returns)
@@ -76,6 +77,23 @@ Read a PDF:
 | **Get Info** | Reads page count, page sizes, encryption status and document properties | Branch on "is it encrypted?" or "more than 10 pages?" |
 | **Get Form Fields** | Lists the fillable fields of a form: name, type, current value, options, required, page | See which names Fill Form takes, or read a filled form's values |
 | **Read Barcodes** | Finds and decodes the barcodes and QR codes in a PDF (up to 20 pages) or a PNG or JPEG image | Read shipment labels, match scanned invoices by their QR code |
+
+## Use with AI agents
+
+The node can be a tool of n8n's **AI Agent** node (it sets `usableAsTool`, so add it under the agent's Tool connector). An agent fills a tool's parameters from the conversation, as text. That decides what works:
+
+- **Works well as an agent tool:** operations whose input is text or a link: Convert HTML, Markdown or URL to PDF, Convert Template and Make Barcode.
+- **Does not work as an agent tool:** operations that read a file the agent only has as a link or message. The tool call carries parameters, not binary data.
+
+For an agent that should read, split, merge, OCR or convert files it is given by link, connect n8n's **MCP Client Tool** to the hosted PDFCog MCP server. It takes files by URL and has the same operations plus workflow tools that plan and check a job:
+
+| Field | Value |
+|---|---|
+| Endpoint | `https://api.pdfcog.com/mcp` |
+| Server Transport | HTTP Streamable |
+| Authentication | Header Auth: name `Authorization`, value `Bearer pdfcog_live_...` |
+
+Details: [pdfcog.com/docs/mcp](https://pdfcog.com/docs/mcp/) and [pdfcog.com/docs/ai-onboarding](https://pdfcog.com/docs/ai-onboarding/).
 
 ## Install
 
