@@ -1,19 +1,25 @@
-# Publish n8n-nodes-quickpdf to npm with provenance (n8n verified-node requirement).
+# Publish n8n-nodes-pdfcog to npm with provenance (n8n verified-node requirement).
 # One-time npm: package Settings → Trusted Publishers → GitHub Actions
-#   owner: ricksr  repo: n8n-nodes-quickpdf  workflow: publish.yml
+#   owner: ricksr  repo: n8n-nodes-pdfcog  workflow: publish.yml
 # Or set NPM_TOKEN in this repo's Actions secrets.
 
 name: publish
 
+# Also runs on push to main: publishes only when package.json carries a version
+# npm does not have yet, then tags it (cloud sessions cannot push tags).
 on:
   push:
     tags:
       - "*.*.*"
+    branches: [main]
+    paths: [package.json, .github/workflows/publish.yml]
   workflow_dispatch:
 
 permissions:
   id-token: write
-  contents: read
+  contents: write
+
+concurrency: { group: publish, cancel-in-progress: false }
 
 jobs:
   publish:
@@ -26,13 +32,26 @@ jobs:
           node-version: "20"
           registry-url: "https://registry.npmjs.org"
 
+      - name: Is this version new?
+        id: check
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if npm view "n8n-nodes-pdfcog@$VERSION" version >/dev/null 2>&1; then
+            echo "$VERSION is already on npm"; echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install and build
+        if: steps.check.outputs.new == 'true'
         run: |
           npm install --ignore-scripts
           npm run build
           npm run validate
 
       - name: Publish to npm
+        if: steps.check.outputs.new == 'true'
         run: |
           if [ -n "$NPM_TOKEN" ]; then
             npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
@@ -41,3 +60,9 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Tag the release
+        if: steps.check.outputs.new == 'true' && !startsWith(github.ref, 'refs/tags/')
+        run: |
+          git tag "${{ steps.check.outputs.version }}"
+          git push origin "${{ steps.check.outputs.version }}"
